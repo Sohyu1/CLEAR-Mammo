@@ -1,0 +1,12 @@
+# Install a CUDA-enabled torch/torchvision pair separately for the server driver.
+# Known-compatible reference pair: torch 2.6.x + torchvision 0.21.x.
+transformers>=4.49,<5
+safetensors>=0.5,<1
+numpy>=1.26,<3
+pandas>=2.2,<3
+scikit-learn>=1.6,<2
+matplotlib>=3.9,<4
+opencv-python-headless>=4.10,<5
+imageio>=2.36,<3
+timm==1.0.22
+einops>=0.8,<1
