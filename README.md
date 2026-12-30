@@ -2,7 +2,7 @@
 
 **Visually Audited LLM-Report Evidence for Trustworthy Mammography Screening**
 
-Shilong Yang · Jiansong Zhang · Juan Yu · Shuo Li · Linlin Shen
+Shilong Yang · Jiansong Zhang · Weicheng Xie · Juan Yu · Shuo Li · Linlin Shen
 
 [Method](#method) · [Quick start](#quick-start) · [Data](#data) · [Training](#training) · [Evaluation](#evaluation) · [License](#license)
 
@@ -24,22 +24,16 @@ Each examination supplies four mammograms and one structured report. A visual en
 
 ### Results reported in the manuscript
 
-| Dataset | Eligible examinations | Patient-level AUROC |
-| --- | ---: | ---: |
-| INBreast | 75 | 0.8947 |
-| VinDr-Mammo | 4,999 | 0.9630 |
+| Dataset | Patient-level AUROC |
+| --- | ---: |
+| INBreast | 0.8947 |
+| VinDr-Mammo | 0.9630 |
 
-The manuscript reports five-fold cross-validation within each dataset. This repository provides reference training code. The original fold assignments, initialization files and per-fold predictions are unavailable here. The commands below generate new partitions, so individual runs may differ from the reported results.
+These are point estimates reported separately for each dataset. The examples below use patient assignments supplied in a local CSV. The original split manifests, initialization files and patient-level predictions are not included in this repository.
 
 ## Quick start
 
-Run the commands from the repository root. The partition tests use only the Python standard library and synthetic records. They require no mammograms, checkpoints or GPU.
-
-```bash
-python -m unittest discover -s tests -p test_patient_folds.py -v
-```
-
-For the full test suite and training, use a fresh Python 3.11 environment. Choose a matching PyTorch and torchvision build for your hardware. The example below uses PyTorch 2.6. Full-resolution training is intended for a CUDA GPU.
+Run all commands from the repository root in a fresh Python 3.11 environment. Choose a matching PyTorch and torchvision build for your hardware. The example below uses PyTorch 2.6. Full-resolution training is intended for a CUDA GPU.
 
 ```bash
 python -m pip install torch==2.6.0 torchvision==0.21.0
@@ -60,9 +54,11 @@ The trainer loads these assets locally. Use trusted checkpoints and check that a
 
 ## Data
 
-Prepare one UTF-8 CSV per dataset, with one row per patient and a unique pseudonymous identifier. Use `0` for benign and `1` for suspicious or malignant. Paths can be absolute or relative to the directory where you run the command.
+Prepare a UTF-8 CSV for each dataset, with one row per patient and a unique pseudonymous identifier. Use `0` for benign and `1` for suspicious or malignant. Paths can be absolute or relative to the directory where you run the command.
 
-The following example illustrates the format for one fictional examination. Five-fold training requires a complete cohort.
+For the commands below, assign each patient to exactly one split in the `split` column. Use `train` for optimization, `val` for checkpoint selection and `test` for final evaluation. Keep all views and the report for each patient together. Ensure that validation and test sets each contain both classes so AUROC is defined.
+
+The example shows one fictional examination. A complete input CSV must include patients in all three splits.
 
 ```text
 private/
@@ -77,8 +73,8 @@ private/
 ```
 
 ```csv
-patient_id,path,json_path,label
-demo-001,private/demo-001,private/demo-001/report.json,0
+patient_id,path,json_path,label,split
+demo-001,private/demo-001,private/demo-001/report.json,0,train
 ```
 
 **Images.** Supply preprocessed 8-bit grayscale images for the left and right craniocaudal (CC) and mediolateral oblique (MLO) views. The [data loader](dataloader/dataloader.py) center-crops or pads each view to 2688 × 896 pixels (height × width). The visual backbone expects this geometry.
@@ -106,57 +102,39 @@ Obtain each dataset under its own access terms. Keep images, reports, patient id
 
 ## Training
 
-### Run five-fold cross-validation
-
-Choose the command for your dataset. Use a fresh output directory for each run. The preset names retain the original training identifiers. Both commands enable TCR, ASI and DCF.
+Choose the command for your dataset. Both presets enable TCR, ASI and DCF. The [trainer](src/train_files/train_unified.py) reads the patient assignments from the CSV with `--split_mode csv`. For comparisons across methods, reuse the same CSV and use a separate output directory for each run.
 
 **INBreast**
 
 ```bash
-python -m src.train_files.train_unified --config ogcf_causal_graph_inbreast --csv_path private/inbreast.csv --save_dir runs/inbreast --kfold 5 --seed 42 --validation_ratio 0.15 --epochs 50 --early_stopping_patience 5 --num_workers 0
+python -m src.train_files.train_unified --config ogcf_causal_graph_inbreast --csv_path private/inbreast.csv --save_dir runs/inbreast --split_mode csv --epochs 50 --early_stopping_patience 5 --num_workers 0
 ```
 
 **VinDr-Mammo**
 
 ```bash
-python -m src.train_files.train_unified --config ogcf_causal_graph_vindr --csv_path private/vindr.csv --save_dir runs/vindr --kfold 5 --seed 42 --validation_ratio 0.15 --epochs 50 --early_stopping_patience 5 --num_workers 0
+python -m src.train_files.train_unified --config ogcf_causal_graph_vindr --csv_path private/vindr.csv --save_dir runs/vindr --split_mode csv --epochs 50 --early_stopping_patience 5 --num_workers 0
 ```
 
-- **Splits.** The [patient splitter](src/train_files/patient_folds.py) shuffles patient IDs without label stratification. Each patient enters the outer test set once. A second shuffle reserves 15% of the remaining patients for validation. Seed 42 and the validation fraction are reference settings.
-- **Input checks.** The splitter rejects duplicate patient IDs, reused input paths, missing views, malformed reports and single-class partitions. It stops if AUROC would be undefined. Check independently for duplicate examinations stored under different IDs or paths.
-- **Report perturbation.** Both presets perturb a training report with probability 0.2, changing up to two eligible fields. The text and graph branches receive the same modified report. Validation and test reports remain unchanged. Use `--report_corruption_prob 0` to disable this augmentation.
-- **Checkpoint selection.** Training runs for up to 50 epochs and stops after five consecutive epochs without a validation AUROC improvement. The trainer reloads the best validation checkpoint for the held-out test fold.
+**Report perturbation.** Both presets perturb a training report with probability 0.2, changing up to two eligible fields. The text and graph branches receive the same modified report. Validation and test reports remain unchanged. Use `--report_corruption_prob 0` to disable this augmentation.
 
-### Reuse a split across methods
-
-To compare methods on the same patients, create the partitions once. This step checks the local inputs and writes five CSV files without training a model.
-
-```bash
-python -m src.train_files.patient_folds private/inbreast.csv runs/splits --folds 5 --seed 42 --validation-ratio 0.15
-```
-
-Train one fold using its explicit `train`, `val` and `test` assignments. Omit `--kfold` when using an existing partition. Repeat for folds 2–5 with the corresponding paths and separate output directories.
-
-```bash
-python -m src.train_files.train_unified --config ogcf_causal_graph_inbreast --csv_path runs/splits/fold_1/partition.csv --split_mode csv --save_dir runs/replay/fold_1 --epochs 50 --early_stopping_patience 5 --num_workers 0
-```
+**Checkpoint selection.** Training runs for up to 50 epochs and stops after five consecutive epochs without an improvement in validation AUROC. The trainer reloads the checkpoint with the highest validation AUROC and evaluates it on the test set.
 
 ## Evaluation
 
-After the five-fold INBreast command, the first fold is in `runs/inbreast/fold_1/`. Each fold has its own outputs.
+The commands above write results to `runs/inbreast/` and `runs/vindr/`, respectively.
 
 | File | Contents |
 | --- | --- |
-| `partition.csv` | Patient-level assignments generated by the splitter |
 | `split_manifest.json`, `run_manifest.json` | Row indices, settings and file fingerprints |
 | `best_model.pth` | Checkpoint selected by validation AUROC |
-| `best_val_predictions.csv`, `test_predictions.csv` | Patient-level predictions with zero-based row indices into the partition CSV |
+| `best_val_predictions.csv`, `test_predictions.csv` | Patient-level predictions with zero-based row indices into the input CSV |
 | `final_metrics.json` | Best validation AUROC and held-out test metrics, including AUROC, average precision, accuracy and F1 |
 
-To evaluate a saved model without updating its parameters, pair the checkpoint with the exact partition used to train it. The following command writes `evaluation_metrics.json` and prediction files to a separate directory.
+To evaluate a saved model without updating its parameters, pair the checkpoint with the same input CSV used for training, preserving its row order and split assignments. The following command writes `evaluation_metrics.json` and prediction files to a separate directory.
 
 ```bash
-python -m src.train_files.train_unified --config ogcf_causal_graph_inbreast --csv_path runs/inbreast/fold_1/partition.csv --split_mode csv --evaluation_checkpoint runs/inbreast/fold_1/best_model.pth --save_dir runs/eval/fold_1 --num_workers 0
+python -m src.train_files.train_unified --config ogcf_causal_graph_inbreast --csv_path private/inbreast.csv --split_mode csv --evaluation_checkpoint runs/inbreast/best_model.pth --save_dir runs/eval/inbreast --num_workers 0
 ```
 
 In the prediction CSVs, `probability` is the post-intervention probability of class 1. When present, `factual_probability` is the corresponding probability before ASI.
