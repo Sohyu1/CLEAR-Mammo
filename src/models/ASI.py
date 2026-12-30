@@ -15,8 +15,8 @@ import torch
 import torch.nn as nn
 
 
-class LearnedConflictSubspace(nn.Module):
-    """Learn a low-rank orthonormal basis for unsupported text semantics."""
+class ASI(nn.Module):
+    """Adaptive Subspace Intervention (ASI) with a learned orthonormal basis."""
 
     def __init__(self, feature_dim: int, rank: int = 8, eps: float = 1e-8):
         super().__init__()

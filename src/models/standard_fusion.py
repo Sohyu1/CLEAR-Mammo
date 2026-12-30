@@ -1,15 +1,16 @@
 # — coding: utf-8 –
 import math
-import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from src.models.ASI import LearnedConflictSubspace
+from src.models.ASI import ASI
 from src.models.TextProcess import PatientTextEncoder
-from src.models.DCF import GatedOrthogonalFusion
+from src.models.DCF import DCF
 
 
-class GatedOGCFNet(nn.Module):
+class DCFClassifier(nn.Module):
+    """Project both modalities, fuse them with DCF and classify the pooled features."""
+
     def __init__(self, vis_dim, txt_dim, hidden_dim=256, num_heads=4,
                  gate_hidden_dim=128, dropout=0.3, initial_beta=0.2):
         super().__init__()
@@ -24,7 +25,7 @@ class GatedOGCFNet(nn.Module):
             nn.Dropout(dropout * 0.5)
         )
 
-        self.ogcf = GatedOrthogonalFusion(
+        self.dcf = DCF(
             hidden_dim=hidden_dim,
             num_heads=num_heads,
             gate_hidden_dim=gate_hidden_dim,
@@ -71,7 +72,7 @@ class GatedOGCFNet(nn.Module):
         v_emb = self.vis_proj(vis_feat)
         t_emb = self.txt_proj(txt_feat)
 
-        fused_tokens, kappa = self.ogcf(v_emb, t_emb, vis_mask, txt_mask)
+        fused_tokens, kappa = self.dcf(v_emb, t_emb, vis_mask, txt_mask)
 
         v_vec = self._masked_mean(v_emb, vis_mask)
         fused_vec = self._masked_mean(fused_tokens, vis_mask)
@@ -81,13 +82,15 @@ class GatedOGCFNet(nn.Module):
         return logits, kappa
 
 
-class Integrated_Mammo_GatedOGCF(nn.Module):
+class DCFModel(nn.Module):
+    """DCF baseline with an optional ASI step."""
+
     def __init__(self, gmic_wrapper, text_dim=512, visual_dim=256,
                  freeze_clip=True, hidden_dim=256, gate_hidden_dim=128,
-                 dropout=0.3, initial_beta=0.2, causal_gate_init=0.2,
-                 causal_max_strength=0.5,
-                 causal_logit_max_strength=0.0,
-                 causal_subspace_rank=8):
+                 dropout=0.3, initial_beta=0.2, asi_gate_init=0.2,
+                 asi_max_strength=0.5,
+                 asi_logit_max_strength=0.0,
+                 asi_rank=8):
         super().__init__()
         self.visual_backbone = gmic_wrapper
 
@@ -98,7 +101,7 @@ class Integrated_Mammo_GatedOGCF(nn.Module):
         )
         self.visual_token_proj = nn.Linear(320, visual_dim)
 
-        self.fusion_module = GatedOGCFNet(
+        self.fusion_module = DCFClassifier(
             vis_dim=visual_dim,
             txt_dim=text_dim,
             hidden_dim=hidden_dim,
@@ -108,62 +111,62 @@ class Integrated_Mammo_GatedOGCF(nn.Module):
         )
 
         # ============================================================
-        # 因果干预模块 (Counterfactual Intervention for OGCF)
+        # Optional ASI for the DCF + ASI ablation.
         # ============================================================
-        self.causal_shared_dim = min(128, visual_dim // 2, text_dim // 2)
-        self.causal_proj_v = nn.Sequential(
-            nn.Linear(visual_dim, self.causal_shared_dim),
-            nn.LayerNorm(self.causal_shared_dim),
+        self.asi_shared_dim = min(128, visual_dim // 2, text_dim // 2)
+        self.asi_proj_v = nn.Sequential(
+            nn.Linear(visual_dim, self.asi_shared_dim),
+            nn.LayerNorm(self.asi_shared_dim),
             nn.Tanh()
         )
-        self.causal_proj_t = nn.Sequential(
-            nn.Linear(text_dim, self.causal_shared_dim),
-            nn.LayerNorm(self.causal_shared_dim),
+        self.asi_proj_t = nn.Sequential(
+            nn.Linear(text_dim, self.asi_shared_dim),
+            nn.LayerNorm(self.asi_shared_dim),
             nn.Tanh()
         )
-        self.causal_proj_t_back = nn.Sequential(
-            nn.Linear(self.causal_shared_dim, text_dim),
+        self.asi_proj_t_back = nn.Sequential(
+            nn.Linear(self.asi_shared_dim, text_dim),
             nn.LayerNorm(text_dim)
         )
         subspace_rank = min(
-            max(1, int(causal_subspace_rank)), self.causal_shared_dim - 1
+            max(1, int(asi_rank)), self.asi_shared_dim - 1
         )
-        self.causal_subspace = LearnedConflictSubspace(
-            self.causal_shared_dim, rank=subspace_rank
+        self.asi = ASI(
+            self.asi_shared_dim, rank=subspace_rank
         )
-        self.causal_strength_gate = nn.Sequential(
-            nn.Linear(self.causal_shared_dim * 3, self.causal_shared_dim),
-            nn.LayerNorm(self.causal_shared_dim),
+        self.asi_strength_gate = nn.Sequential(
+            nn.Linear(self.asi_shared_dim * 3, self.asi_shared_dim),
+            nn.LayerNorm(self.asi_shared_dim),
             nn.Tanh(),
-            nn.Linear(self.causal_shared_dim, 1),
+            nn.Linear(self.asi_shared_dim, 1),
             nn.Sigmoid()
         )
-        self.causal_logit_head = nn.Sequential(
-            nn.LayerNorm(self.causal_shared_dim * 3),
-            nn.Linear(self.causal_shared_dim * 3, 2),
+        self.asi_logit_head = nn.Sequential(
+            nn.LayerNorm(self.asi_shared_dim * 3),
+            nn.Linear(self.asi_shared_dim * 3, 2),
         )
-        if not 0.0 < causal_gate_init < 1.0:
-            raise ValueError("causal_gate_init must be within (0, 1)")
-        if not 0.0 < causal_max_strength <= 1.0:
-            raise ValueError("causal_max_strength must be within (0, 1]")
-        if causal_logit_max_strength < 0.0:
-            raise ValueError("causal_logit_max_strength must be non-negative")
-        self.causal_max_strength = float(causal_max_strength)
+        if not 0.0 < asi_gate_init < 1.0:
+            raise ValueError("asi_gate_init must be within (0, 1)")
+        if not 0.0 < asi_max_strength <= 1.0:
+            raise ValueError("asi_max_strength must be within (0, 1]")
+        if asi_logit_max_strength < 0.0:
+            raise ValueError("asi_logit_max_strength must be non-negative")
+        self.asi_max_strength = float(asi_max_strength)
         # Kept for old checkpoint compatibility only. A classifier-space
-        # residual can satisfy the causal loss without using the intervened
+        # residual can satisfy the ASI loss without using the intervened
         # representation, so the shortcut is deliberately disabled.
-        self.causal_logit_max_strength = 0.0
-        self.requested_causal_logit_max_strength = float(
-            causal_logit_max_strength
+        self.asi_logit_max_strength = 0.0
+        self.requested_asi_logit_max_strength = float(
+            asi_logit_max_strength
         )
-        nn.init.zeros_(self.causal_strength_gate[3].weight)
+        nn.init.zeros_(self.asi_strength_gate[3].weight)
         nn.init.constant_(
-            self.causal_strength_gate[3].bias,
-            math.log(causal_gate_init / (1.0 - causal_gate_init)),
+            self.asi_strength_gate[3].bias,
+            math.log(asi_gate_init / (1.0 - asi_gate_init)),
         )
-        nn.init.zeros_(self.causal_logit_head[-1].weight)
-        nn.init.zeros_(self.causal_logit_head[-1].bias)
-        self.causal_logit_head.requires_grad_(False)
+        nn.init.zeros_(self.asi_logit_head[-1].weight)
+        nn.init.zeros_(self.asi_logit_head[-1].bias)
+        self.asi_logit_head.requires_grad_(False)
 
     def _build_visual_tokens(self, h_g_maps, imgs_shape, view_mask):
         B, V = imgs_shape[0], imgs_shape[1]
@@ -180,25 +183,25 @@ class Integrated_Mammo_GatedOGCF(nn.Module):
         return tokens, token_mask
 
     def _intervene_text_tokens(self, text_tokens, v_shared, t_shared, rho, eps=1e-8):
-        token_shared = self.causal_proj_t(text_tokens)
-        token_do_shared = self.causal_subspace.intervene(
+        token_shared = self.asi_proj_t(text_tokens)
+        token_do_shared = self.asi.intervene(
             token_shared, v_shared, rho
         )
-        reconstructed_base = self.causal_proj_t_back(token_shared)
-        reconstructed_do = self.causal_proj_t_back(token_do_shared)
+        reconstructed_base = self.asi_proj_t_back(token_shared)
+        reconstructed_do = self.asi_proj_t_back(token_do_shared)
         self.last_conflict_projection_fraction = (
-            self.causal_subspace.last_projection_fraction
+            self.asi.last_projection_fraction
         )
         self.last_conflict_supported_fraction = (
-            self.causal_subspace.last_supported_fraction
+            self.asi.last_supported_fraction
         )
         self.last_conflict_orthogonality_error = (
-            self.causal_subspace.last_orthogonality_error
+            self.asi.last_orthogonality_error
         )
         return text_tokens + (reconstructed_do - reconstructed_base)
 
-    def forward(self, imgs, text_inputs, view_mask, causal_mode=False,
-                return_causal_logits=False):
+    def forward(self, imgs, text_inputs, view_mask, asi_mode=False,
+                return_asi_logits=False):
         patient_logits, visual_feat, h_g_maps = self.visual_backbone(
             imgs, mask=view_mask, return_feature_maps=True
         )
@@ -220,23 +223,23 @@ class Integrated_Mammo_GatedOGCF(nn.Module):
             view_mask.to(target_device) if view_mask is not None else None
         )
 
-        if not causal_mode:
+        if not asi_mode:
             logits, kappa = self.fusion_module(
                 visual_tokens, text_tokens, visual_token_mask, text_token_mask
             )
             return logits, kappa, saliency_map
 
         # ===================== 因果干预模式 =====================
-        v_shared = self.causal_proj_v(visual_feat)
-        t_shared = self.causal_proj_t(text_feat)
+        v_shared = self.asi_proj_v(visual_feat)
+        t_shared = self.asi_proj_t(text_feat)
 
         eps = 1e-8
-        causal_context = torch.cat(
+        asi_context = torch.cat(
             [v_shared, t_shared, torch.abs(v_shared - t_shared)], dim=1
         )
-        rho = self.causal_max_strength * self.causal_strength_gate(causal_context)
+        rho = self.asi_max_strength * self.asi_strength_gate(asi_context)
         text_tokens_do = self._intervene_text_tokens(text_tokens, v_shared, t_shared, rho, eps)
-        self.last_causal_rho = rho.detach()
+        self.last_asi_rho = rho.detach()
         token_delta = text_tokens_do - text_tokens
         valid_text = text_token_mask.unsqueeze(-1).to(dtype=token_delta.dtype)
         delta_norm = torch.sum(token_delta.pow(2) * valid_text).sqrt()
@@ -265,13 +268,13 @@ class Integrated_Mammo_GatedOGCF(nn.Module):
         )
         # The do prediction is allowed to change only through text_tokens_do.
         # A direct classifier residual would bypass the feature intervention.
-        causal_logit_delta = torch.zeros_like(logits_do)
-        self.last_causal_logit_delta = causal_logit_delta.new_zeros(())
+        asi_logit_delta = torch.zeros_like(logits_do)
+        self.last_asi_logit_delta = asi_logit_delta.new_zeros(())
 
-        if return_causal_logits:
+        if return_asi_logits:
             return logits_factual, saliency_map, logits_do, kappa_factual
 
-        # logits → pseudo-evidence (for CausalEvidentialLoss)
+        # logits → pseudo-evidence (for PairedEvidentialLoss)
         evidence_factual = F.softplus(logits_factual)
         evidence_do = F.softplus(logits_do)
         alpha_factual = evidence_factual + 1

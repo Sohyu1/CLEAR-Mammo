@@ -10,27 +10,27 @@ except ModuleNotFoundError:
     torch = None
 
 if torch is not None:
-    from src.models.DCF import GatedOrthogonalFusion
-    from src.models.ASI import LearnedConflictSubspace
+    from src.models.DCF import DCF
+    from src.models.ASI import ASI
 
 
 class JointPathStaticTests(unittest.TestCase):
-    def test_graph_and_causal_heads_cannot_bypass_joint_feature_path(self):
+    def test_tcr_and_asi_heads_cannot_bypass_joint_feature_path(self):
         root = Path(__file__).resolve().parents[1]
         source = (root / "src/models/CLEAR_Mammo.py").read_text(encoding="utf-8")
 
         self.assertIn(
-            "graph_logit_delta = torch.zeros_like(graph_aux_logits)", source
+            "tcr_logit_delta = torch.zeros_like(tcr_aux_logits)", source
         )
         self.assertIn(
-            "causal_logit_delta = torch.zeros_like(logits_do)", source
+            "asi_logit_delta = torch.zeros_like(logits_do)", source
         )
         self.assertNotIn(
-            "self.graph_logit_max_strength * torch.tanh", source
+            "self.tcr_logit_max_strength * torch.tanh", source
         )
-        self.assertNotIn("causal_logit_head(causal_context)", source)
+        self.assertNotIn("asi_logit_head(asi_context)", source)
 
-    def test_do_path_consumes_graph_enhanced_tokens_through_ogcf(self):
+    def test_do_path_consumes_graph_enhanced_tokens_through_dcf(self):
         root = Path(__file__).resolve().parents[1]
         source = (root / "src/models/CLEAR_Mammo.py").read_text(encoding="utf-8")
 
@@ -50,7 +50,7 @@ class JointPathStaticTests(unittest.TestCase):
 
 
 @unittest.skipIf(torch is None, "PyTorch is not installed")
-class ConflictSubspaceTests(unittest.TestCase):
+class ASITests(unittest.TestCase):
     def test_sample_residual_direction_is_the_degenerate_case(self):
         residual = torch.tensor([[1.0, -2.0, 3.0, 0.5]])
         direction = F.normalize(residual, dim=-1)
@@ -60,7 +60,7 @@ class ConflictSubspaceTests(unittest.TestCase):
         torch.testing.assert_close(projected, residual)
 
     def test_low_rank_decomposition_is_orthogonal_and_not_identity(self):
-        subspace = LearnedConflictSubspace(feature_dim=4, rank=1)
+        subspace = ASI(feature_dim=4, rank=1)
         with torch.no_grad():
             subspace.raw_basis.copy_(
                 torch.tensor([[1.0], [0.0], [0.0], [0.0]])
@@ -79,7 +79,7 @@ class ConflictSubspaceTests(unittest.TestCase):
         self.assertFalse(torch.allclose(conflict, residual))
 
     def test_intervention_is_not_a_scalar_visual_text_average(self):
-        subspace = LearnedConflictSubspace(feature_dim=4, rank=1)
+        subspace = ASI(feature_dim=4, rank=1)
         with torch.no_grad():
             subspace.raw_basis.copy_(
                 torch.tensor([[1.0], [0.0], [0.0], [0.0]])
@@ -100,7 +100,7 @@ class ConflictSubspaceTests(unittest.TestCase):
 
     def test_basis_receives_gradient_through_intervention(self):
         torch.manual_seed(11)
-        subspace = LearnedConflictSubspace(feature_dim=6, rank=2)
+        subspace = ASI(feature_dim=6, rank=2)
         text = torch.randn(3, 4, 6)
         visual = torch.randn(3, 6)
         strength = torch.full((3, 1), 0.4)
@@ -115,10 +115,10 @@ class ConflictSubspaceTests(unittest.TestCase):
 
 
 @unittest.skipIf(torch is None, "PyTorch is not installed")
-class OrthogonalFusionTests(unittest.TestCase):
-    def test_ogcf_keeps_distinct_parallel_and_orthogonal_components(self):
+class DCFTests(unittest.TestCase):
+    def test_dcf_keeps_distinct_parallel_and_orthogonal_components(self):
         torch.manual_seed(7)
-        module = GatedOrthogonalFusion(
+        module = DCF(
             hidden_dim=8,
             num_heads=2,
             gate_hidden_dim=4,

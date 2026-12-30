@@ -86,42 +86,22 @@ class IntegratedEvidenceLoss(nn.Module):
 
 
 # ============================================================================
-# 4. 因果感知的证据对比损失 (Causal-aware Evidential Contrastive Loss)
-# ============================================================================
-class CausalEvidentialLoss(nn.Module):
-    """
-    因果感知的证据对比损失
+# Paired evidential supervision
+class PairedEvidentialLoss(nn.Module):
+    """Supervise predictions before and after ASI using paired evidence."""
 
-    动机:
-        LLM 产生的幻觉作为混淆因子, 建立了虚假的因果捷径。
-        本 Loss 通过反事实干预 (Counterfactual Intervention) 机制,
-        同时优化:
-        1. do-干预路径的分类准确性 (EDL Loss on α_do)
-        2. 因果对比: 鼓励模型在去除幻觉后信心更足 (不确定性更低)
-
-    数学公式:
-        u_factual = K / Σα_factual       (事实状态的不确定性)
-        u_do      = K / Σα_do            (do-干预后的不确定性)
-
-        L_causal_margin = max(0, u_do - u_factual + margin)
-        含义: 当 do-干预后的不确定性超过事实状态的不确定性 + margin 时进行惩罚,
-              推动模型学习到"去除幻觉后反而更有信心"的因果结构。
-
-        L_Total = L_EDL(α_do, Y_true) + λ · L_causal_margin
-    """
-
-    def __init__(self, num_classes=2, lambda_causal=0.5, margin=0.05,
+    def __init__(self, num_classes=2, lambda_asi=0.5, margin=0.05,
                  map_weight=1e-4, kl_annealing_epochs=10, factual_weight=0.25,
-                 causal_objective="uncertainty", probability_margin=0.0,
+                 asi_objective="uncertainty", probability_margin=0.0,
                  uncertainty_weight=0.25, consistency_weight=0.0,
-                 causal_start_epoch=0, causal_warmup_epochs=0,
+                 asi_start_epoch=0, asi_warmup_epochs=0,
                  focal_gamma=0.0):
         """
         Args:
             num_classes: 类别数 K
-            lambda_causal: 因果对比损失的权重 λ
+            lambda_asi: 因果对比损失的权重 λ
             margin: 因果边距, 控制 u_do 必须比 u_factual 低多少才不惩罚
-                    (小数据集建议 0.05, 过大容易导致 L_causal 过早饱和)
+                    (小数据集建议 0.05, 过大容易导致 L_asi 过早饱和)
             map_weight: 显著性图稀疏正则化的权重 (GMIC 推荐 1e-4)
             kl_annealing_epochs: KL 退火完成的 epoch 数
             factual_weight: factual 路径的分类监督权重；保留反事实比较
@@ -129,23 +109,23 @@ class CausalEvidentialLoss(nn.Module):
         """
         super().__init__()
         self.num_classes = num_classes
-        self.lambda_causal = lambda_causal
+        self.lambda_asi = lambda_asi
         self.margin = margin
         self.map_weight = map_weight
         self.kl_annealing_epochs = kl_annealing_epochs
         self.factual_weight = factual_weight
-        if causal_objective not in {"uncertainty", "label_aware"}:
+        if asi_objective not in {"uncertainty", "label_aware"}:
             raise ValueError(
-                "causal_objective must be 'uncertainty' or 'label_aware'"
+                "asi_objective must be 'uncertainty' or 'label_aware'"
             )
-        if causal_start_epoch < 0 or causal_warmup_epochs < 0:
-            raise ValueError("causal start/warmup epochs must be non-negative")
-        self.causal_objective = causal_objective
+        if asi_start_epoch < 0 or asi_warmup_epochs < 0:
+            raise ValueError("asi start/warmup epochs must be non-negative")
+        self.asi_objective = asi_objective
         self.probability_margin = probability_margin
         self.uncertainty_weight = uncertainty_weight
         self.consistency_weight = consistency_weight
-        self.causal_start_epoch = causal_start_epoch
-        self.causal_warmup_epochs = causal_warmup_epochs
+        self.asi_start_epoch = asi_start_epoch
+        self.asi_warmup_epochs = asi_warmup_epochs
         if focal_gamma < 0:
             raise ValueError("focal_gamma must be non-negative")
         self.focal_gamma = float(focal_gamma)
@@ -238,10 +218,10 @@ class CausalEvidentialLoss(nn.Module):
         return loss_ace + loss_kl
 
     # ------------------------------------------------------------------
-    # 因果边际损失 (Causal Margin Loss)
-    # L_causal = max(0, u_do - u_factual + margin)
+    # ASI margin loss
+    # L_asi = max(0, u_do - u_factual + margin)
     # ------------------------------------------------------------------
-    def causal_margin_loss(self, alpha_factual, alpha_do, y=None):
+    def asi_margin_loss(self, alpha_factual, alpha_do, y=None):
         """
         计算因果边距损失
 
@@ -255,7 +235,7 @@ class CausalEvidentialLoss(nn.Module):
             alpha_factual: [B, K] 事实状态的 Dirichlet 参数
             alpha_do:      [B, K] do-干预状态的 Dirichlet 参数
         Returns:
-            L_causal: 标量
+            L_asi: 标量
         """
         K = self.num_classes
 
@@ -268,15 +248,15 @@ class CausalEvidentialLoss(nn.Module):
         u_factual = K / (S_factual + eps)  # [B, 1]
         u_do = K / (S_do + eps)            # [B, 1]
 
-        # L_causal_margin = max(0, u_do - u_factual + margin)
+        # L_asi_margin = max(0, u_do - u_factual + margin)
         # 当 u_do 比 u_factual 大超过 margin 时产生惩罚
-        if self.causal_objective == "uncertainty":
-            # Legacy objective retained for existing causal-model presets.
+        if self.asi_objective == "uncertainty":
+            # Legacy objective retained for existing ASI presets.
             margin_loss = torch.clamp(u_do - u_factual + self.margin, min=0.0)
             return torch.mean(margin_loss)
 
         if y is None:
-            raise ValueError("label-aware causal loss requires ground-truth labels")
+            raise ValueError("label-aware ASI loss requires ground-truth labels")
 
         # A confidence-only ranking can be minimized by inflating evidence for
         # the wrong class. Rank the ground-truth probability instead, and keep
@@ -295,17 +275,17 @@ class CausalEvidentialLoss(nn.Module):
             correctness_rank + self.uncertainty_weight * uncertainty_regression
         )
 
-    def effective_causal_weight(self, epoch):
-        """Warm the causal constraint up after the classifier has a signal."""
-        if epoch < self.causal_start_epoch:
+    def effective_asi_weight(self, epoch):
+        """Warm the ASI constraint up after the classifier has a signal."""
+        if epoch < self.asi_start_epoch:
             return 0.0
-        if self.causal_warmup_epochs == 0:
-            return self.lambda_causal
+        if self.asi_warmup_epochs == 0:
+            return self.lambda_asi
         progress = min(
             1.0,
-            max(0.0, (epoch - self.causal_start_epoch) / float(self.causal_warmup_epochs)),
+            max(0.0, (epoch - self.asi_start_epoch) / float(self.asi_warmup_epochs)),
         )
-        return self.lambda_causal * progress
+        return self.lambda_asi * progress
 
     # ------------------------------------------------------------------
     # 总损失前向传播
@@ -335,11 +315,11 @@ class CausalEvidentialLoss(nn.Module):
         #    目标: 去除幻觉后模型更确定 (不确定性更低),
         #    即真正的分类能力不应依赖 LLM 的幻觉捷径
         # ------------------------------------------------------------------
-        l_causal = self.causal_margin_loss(alpha_factual, alpha_do, y)
+        l_asi = self.asi_margin_loss(alpha_factual, alpha_do, y)
         p_factual = alpha_factual / torch.sum(alpha_factual, dim=1, keepdim=True)
         p_do = alpha_do / torch.sum(alpha_do, dim=1, keepdim=True)
         l_consistency = F.mse_loss(p_do, p_factual)
-        lambda_causal_effective = self.effective_causal_weight(epoch)
+        lambda_asi_effective = self.effective_asi_weight(epoch)
 
         # ------------------------------------------------------------------
         # 3. 显著性图稀疏正则化 (GMIC 标准做法)
@@ -357,13 +337,13 @@ class CausalEvidentialLoss(nn.Module):
 
         # ------------------------------------------------------------------
         # 4. 总损失组合
-        #    L_Total = L_EDL(α_do, y) + λ_causal · L_causal_margin + map_weight · L_map
+        #    L_Total = L_EDL(α_do, y) + λ_asi · L_asi_margin + map_weight · L_map
         # ------------------------------------------------------------------
         loss_total = (
             l_edl
             + self.factual_weight * l_factual
-            + lambda_causal_effective * (
-                l_causal + self.consistency_weight * l_consistency
+            + lambda_asi_effective * (
+                l_asi + self.consistency_weight * l_consistency
             )
             + self.map_weight * l_map
         )
@@ -371,9 +351,9 @@ class CausalEvidentialLoss(nn.Module):
         loss_dict = {
             "l_edl": l_edl.item(),
             "l_factual": l_factual.item(),
-            "l_causal": l_causal.item(),
+            "l_asi": l_asi.item(),
             "l_consistency": l_consistency.item(),
-            "lambda_causal_effective": lambda_causal_effective,
+            "lambda_asi_effective": lambda_asi_effective,
             "l_map": l_map.item(),                       # 原始 L1 值 (用于监控稀疏度)
             "l_map_weighted": (self.map_weight * l_map).item(),  # 加权后贡献
         }
@@ -493,7 +473,7 @@ class IntegratedAttentionLoss(nn.Module):
         }
 
 
-class OGCFLoss(nn.Module):
+class DCFLoss(nn.Module):
     def __init__(self, map_weight=1e-4, kappa_sparsity=0.0, kappa_entropy=0.005):
         super().__init__()
         self.map_weight = map_weight
@@ -532,31 +512,23 @@ class OGCFLoss(nn.Module):
         }
 
 
-class CausalOGCFLoss(nn.Module):
-    """Baseline-compatible objective for OGCF counterfactual training.
+class PairedDCFLoss(nn.Module):
+    """Optional cross-entropy objective for paired DCF predictions."""
 
-    The previous triple model replaced OGCF cross-entropy with an evidential
-    objective and evaluated normalized softplus evidence.  That changed both
-    optimization and prediction semantics, so an ablation could not attribute
-    a difference to Graph/Causal modules.  This loss retains OGCF's logits and
-    classification objective, then adds a counterfactual true-class ranking
-    term and a weak factual/do consistency constraint.
-    """
-
-    def __init__(self, lambda_causal=0.1, probability_margin=0.01,
+    def __init__(self, lambda_asi=0.1, probability_margin=0.01,
                  consistency_weight=0.05, factual_weight=0.5,
                  map_weight=5e-5, kappa_entropy=0.005,
-                 causal_start_epoch=0, causal_warmup_epochs=3,
+                 asi_start_epoch=0, asi_warmup_epochs=3,
                  focal_gamma=0.0):
         super().__init__()
-        self.lambda_causal = float(lambda_causal)
+        self.lambda_asi = float(lambda_asi)
         self.probability_margin = float(probability_margin)
         self.consistency_weight = float(consistency_weight)
         self.factual_weight = float(factual_weight)
         self.map_weight = float(map_weight)
         self.kappa_entropy = float(kappa_entropy)
-        self.causal_start_epoch = int(causal_start_epoch)
-        self.causal_warmup_epochs = int(causal_warmup_epochs)
+        self.asi_start_epoch = int(asi_start_epoch)
+        self.asi_warmup_epochs = int(asi_warmup_epochs)
         self.focal_gamma = float(focal_gamma)
 
     def _classification_loss(self, logits, labels):
@@ -571,20 +543,20 @@ class CausalOGCFLoss(nn.Module):
             )
         return per_sample.mean()
 
-    def effective_causal_weight(self, epoch):
-        if epoch < self.causal_start_epoch:
+    def effective_asi_weight(self, epoch):
+        if epoch < self.asi_start_epoch:
             return 0.0
-        if self.causal_warmup_epochs == 0:
-            return self.lambda_causal
+        if self.asi_warmup_epochs == 0:
+            return self.lambda_asi
         progress = min(
             1.0,
             max(
                 0.0,
-                (epoch - self.causal_start_epoch + 1)
-                / float(self.causal_warmup_epochs),
+                (epoch - self.asi_start_epoch + 1)
+                / float(self.asi_warmup_epochs),
             ),
         )
-        return self.lambda_causal * progress
+        return self.lambda_asi * progress
 
     def forward(self, logits_factual, logits_do, kappa, saliency_map,
                 labels, epoch):
@@ -596,12 +568,12 @@ class CausalOGCFLoss(nn.Module):
         label_index = labels.view(-1, 1)
         p_true_factual = p_factual.gather(1, label_index)
         p_true_do = p_do.gather(1, label_index)
-        l_causal = torch.clamp(
+        l_asi = torch.clamp(
             p_true_factual - p_true_do + self.probability_margin,
             min=0.0,
         ).mean()
         l_consistency = F.mse_loss(p_do, p_factual)
-        lambda_effective = self.effective_causal_weight(epoch)
+        lambda_effective = self.effective_asi_weight(epoch)
 
         if saliency_map is not None:
             l_map = torch.mean(
@@ -629,7 +601,7 @@ class CausalOGCFLoss(nn.Module):
             l_do
             + self.factual_weight * l_factual
             + lambda_effective * (
-                l_causal + self.consistency_weight * l_consistency
+                l_asi + self.consistency_weight * l_consistency
             )
             + self.map_weight * l_map
             + self.kappa_entropy * kappa_entropy
@@ -637,9 +609,9 @@ class CausalOGCFLoss(nn.Module):
         return loss_total, {
             "l_edl": l_do.item(),
             "l_factual": l_factual.item(),
-            "l_causal": l_causal.item(),
+            "l_asi": l_asi.item(),
             "l_consistency": l_consistency.item(),
-            "lambda_causal_effective": lambda_effective,
+            "lambda_asi_effective": lambda_effective,
             "l_map": l_map.item(),
             "l_map_weighted": (self.map_weight * l_map).item(),
             "l_kappa_entropy": (self.kappa_entropy * kappa_entropy).item(),

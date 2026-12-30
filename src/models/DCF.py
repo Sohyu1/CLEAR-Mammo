@@ -33,26 +33,11 @@ class MILGuidedAttention(nn.Module):
         return scores.view(x.size(0), x.size(1), -1)
 
 
-class GatedOrthogonalFusion(nn.Module):
-    """
-    多模态融合模块：门控正交融合 (Gated Orthogonal Fusion)
+class DCF(nn.Module):
+    """Decoupled Conflict Fusion (DCF).
 
-    整合了 MILGuidedAttention 的门控思想与多头注意力机制，
-    实现细粒度跨模态冲突检测与语义纠正。
-
-    架构：
-    1. MIL引导门控投影 - 生成Query/Key的门控注意力
-    2. 多头交叉注意力 - 视觉Query × 文本Key → 冲突系数κ
-    3. 正交投影语义纠正 - 分解文本为对齐/冲突分量
-    4. 动态特征融合 - β控制的文本贡献
-
-    输入：
-        v_feat: 视觉特征，Shape [Batch, Seq_v, Dim]
-        t_feat: 文本特征，Shape [Batch, Seq_t, Dim]
-
-    输出：
-        fused_feat: 融合特征，Shape [Batch, Seq_v, Dim]
-        kappa: 冲突系数，Shape [Batch, num_heads, Seq_v, Seq_t]
+    Retrieve context for each visual patch. Preserve the parallel component
+    and attenuate the orthogonal component using the estimated conflict.
     """
 
     def __init__(
@@ -118,7 +103,7 @@ class GatedOrthogonalFusion(nn.Module):
 
         # Identity-preserving residual gates.  The previous ``tanh(score)``
         # formulation initialized near zero, so all Q/K/V features were almost
-        # erased before OGCF had received any training signal.  A residual gate
+        # erased before DCF had received any training signal.  A residual gate
         # starts at one and can still suppress or amplify a token in [0, 2].
         q_gated = q_raw * (1.0 + torch.tanh(q_gate_scores))
         k_gated = k_raw * (1.0 + torch.tanh(k_gate_scores))

@@ -465,11 +465,11 @@ class OrthogonalRectifier(nn.Module):
 
 
 # ============================================================================
-# Top-Level Module: GraphRectificationModule
+# Top-Level Module: TCR
 # ============================================================================
 
-class GraphRectificationModule(nn.Module):
-    """Contextualize the report graph and rectify it using visual evidence."""
+class TCR(nn.Module):
+    """Traceable Concept Rectification (TCR) grounded in visual patches."""
 
     def __init__(self,
                  text_embed_dim: int = 768,

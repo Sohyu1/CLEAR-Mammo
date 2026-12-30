@@ -28,6 +28,7 @@ from sklearn.metrics import (accuracy_score, average_precision_score, roc_auc_sc
                              f1_score, roc_curve, confusion_matrix)
 
 from dataloader.dataloader import INBreastPatientDataset
+from src.utilities.checkpoint_names import normalize_checkpoint_keys
 from src.utilities.plot_utils import plot_training_curves, set_seed
 
 
@@ -141,12 +142,12 @@ def _normalize_preset_paths(presets):
 
 
 PRESET_CONFIGS = {
-    "rcmammo_inbreast": TrainerConfig(
-        model_name="rcmammo",
+    "rcml_inbreast": TrainerConfig(
+        model_name="rcml",
         dataset_name="inbreast",
         csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/MammoRCML_inbreast",
+        save_dir=r"./checkpoints/RCML_inbreast",
         epochs=50,
         batch_size=2,
         gradient_accumulation_steps=2,
@@ -156,12 +157,12 @@ PRESET_CONFIGS = {
         freeze_visual_backbone=False,
         train_ratio=0.85,
     ),
-    "rcmammo_cdd": TrainerConfig(
-        model_name="rcmammo",
+    "rcml_cdd": TrainerConfig(
+        model_name="rcml",
         dataset_name="cdd",
         csv_path=os.path.join(DATALOADER_DIR, "cdd_cesm.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/MammoRCML_cdd_1",
+        save_dir=r"./checkpoints/RCML_cdd_1",
         epochs=50,
         batch_size=2,
         vis_dim=640,
@@ -206,68 +207,68 @@ PRESET_CONFIGS = {
         freeze_conflict_net_epochs=10,
         train_ratio=0.85,
     ),
-    "rca_graph_inbreast": TrainerConfig(
-        model_name="rca_graph", dataset_name="inbreast",
+    "rca_tcr_inbreast": TrainerConfig(
+        model_name="rca_tcr", dataset_name="inbreast",
         csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/RCML_RCA_Graph_inbreast",
+        save_dir=r"./checkpoints/RCA_TCR_inbreast",
         epochs=50, batch_size=2, gradient_accumulation_steps=4,
         learning_rate=5e-5, weight_decay=1e-4, vis_dim=640,
         freeze_visual_backbone=False, train_ratio=0.85,
         gat_hidden_dim=64, gat_dropout=0.3, early_stopping_patience=15,
     ),
-    "rca_causal_inbreast": TrainerConfig(
-        model_name="rca_causal", dataset_name="inbreast",
+    "rca_asi_inbreast": TrainerConfig(
+        model_name="rca_asi", dataset_name="inbreast",
         csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/RCML_RCA_Causal_inbreast",
+        save_dir=r"./checkpoints/RCA_ASI_inbreast",
         epochs=50, batch_size=2, gradient_accumulation_steps=4,
         learning_rate=1e-4, weight_decay=5e-5, vis_dim=640,
         freeze_visual_backbone=False, train_ratio=0.85,
-        lambda_causal=0.5, causal_margin=0.05, map_weight=5e-5, warmup_epochs=5,
+        lambda_asi=0.5, asi_margin=0.05, map_weight=5e-5, warmup_epochs=5,
         early_stopping_patience=15,
     ),
-    "rca_causal_graph_inbreast": TrainerConfig(
-        model_name="rca_causal_graph", dataset_name="inbreast",
+    "rca_tcr_asi_inbreast": TrainerConfig(
+        model_name="rca_tcr_asi", dataset_name="inbreast",
         csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/RCML_RCA_CausalGraph_inbreast",
+        save_dir=r"./checkpoints/RCA_TCR_ASI_inbreast",
         epochs=50, batch_size=2, gradient_accumulation_steps=4,
         learning_rate=1e-4, weight_decay=5e-5, vis_dim=640,
         freeze_visual_backbone=False, train_ratio=0.85,
         gat_hidden_dim=64, gat_dropout=0.3,
-        lambda_causal=0.5, causal_margin=0.05, map_weight=5e-5, warmup_epochs=5,
+        lambda_asi=0.5, asi_margin=0.05, map_weight=5e-5, warmup_epochs=5,
         early_stopping_patience=15,
     ),
-    "rca_graph_vindr": TrainerConfig(
-        model_name="rca_graph", dataset_name="vindr",
+    "rca_tcr_vindr": TrainerConfig(
+        model_name="rca_tcr", dataset_name="vindr",
         csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/RCML_RCA_Graph_vindr",
+        save_dir=r"./checkpoints/RCA_TCR_vindr",
         epochs=50, batch_size=2, gradient_accumulation_steps=4,
         learning_rate=1e-4, weight_decay=5e-5, vis_dim=640,
         freeze_visual_backbone=False, train_ratio=0.85,
         warmup_epochs=5,
     ),
-    "rca_causal_vindr": TrainerConfig(
-        model_name="rca_causal", dataset_name="vindr",
+    "rca_asi_vindr": TrainerConfig(
+        model_name="rca_asi", dataset_name="vindr",
         csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/RCML_RCA_Causal_vindr",
+        save_dir=r"./checkpoints/RCA_ASI_vindr",
         epochs=50, batch_size=2, gradient_accumulation_steps=4,
         learning_rate=1e-4, weight_decay=5e-5, vis_dim=640,
         freeze_visual_backbone=False, train_ratio=0.85,
-        lambda_causal=0.5, causal_margin=0.05, warmup_epochs=5,
+        lambda_asi=0.5, asi_margin=0.05, warmup_epochs=5,
     ),
-    "rca_causal_graph_vindr": TrainerConfig(
-        model_name="rca_causal_graph", dataset_name="vindr",
+    "rca_tcr_asi_vindr": TrainerConfig(
+        model_name="rca_tcr_asi", dataset_name="vindr",
         csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/RCML_RCA_CausalGraph_vindr",
+        save_dir=r"./checkpoints/RCA_TCR_ASI_vindr",
         epochs=50, batch_size=2, gradient_accumulation_steps=4,
         learning_rate=1e-4, weight_decay=5e-5, vis_dim=640,
         freeze_visual_backbone=False, train_ratio=0.85,
-        lambda_causal=0.5, causal_margin=0.05, warmup_epochs=5,
+        lambda_asi=0.5, asi_margin=0.05, warmup_epochs=5,
     ),
     "concat_cdd": TrainerConfig(
         model_name="concat",
@@ -370,12 +371,12 @@ PRESET_CONFIGS = {
         vis_dim=512,
         train_ratio=0.85,
     ),
-    "ogcf_inbreast": TrainerConfig(
-        model_name="ogcf",
+    "dcf_inbreast": TrainerConfig(
+        model_name="dcf",
         dataset_name="inbreast",
         csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/GatedOGCF_inbreast",
+        save_dir=r"./checkpoints/DCF_inbreast",
         epochs=30,
         batch_size=2,
         gradient_accumulation_steps=2,
@@ -387,12 +388,12 @@ PRESET_CONFIGS = {
         map_weight=3e-4,
         kappa_entropy=0.01,
     ),
-    "ogcf_vindr": TrainerConfig(
-        model_name="ogcf",
+    "dcf_vindr": TrainerConfig(
+        model_name="dcf",
         dataset_name="vindr",
         csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/GatedOGCF_vindr",
+        save_dir=r"./checkpoints/DCF_vindr",
         epochs=50,
         batch_size=2,
         gradient_accumulation_steps=4,
@@ -401,14 +402,14 @@ PRESET_CONFIGS = {
         vis_dim=640,
         freeze_visual_backbone=False,
         train_ratio=0.85,
-        ogcf_dropout=0.15,
+        dcf_dropout=0.15,
     ),
-    "ogcf_cdd": TrainerConfig(
-        model_name="ogcf",
+    "dcf_cdd": TrainerConfig(
+        model_name="dcf",
         dataset_name="cdd",
         csv_path=os.path.join(DATALOADER_DIR, "cdd_cesm.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/GatedOGCF_cdd",
+        save_dir=r"./checkpoints/DCF_cdd",
         epochs=80,
         batch_size=2,
         gradient_accumulation_steps=4,
@@ -419,12 +420,12 @@ PRESET_CONFIGS = {
         freeze_visual_backbone_epochs=5,
         train_ratio=0.85,
     ),
-    "ogcf_causal_inbreast": TrainerConfig(
-        model_name="ogcf_causal",
+    "dcf_asi_inbreast": TrainerConfig(
+        model_name="dcf_asi",
         dataset_name="inbreast",
         csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/GatedOGCF_Causal_inbreast",
+        save_dir=r"./checkpoints/DCF_ASI_inbreast",
         epochs=50,
         batch_size=2,
         gradient_accumulation_steps=2,
@@ -433,35 +434,35 @@ PRESET_CONFIGS = {
         vis_dim=640,
         freeze_visual_backbone=False,
         train_ratio=0.85,
-        lambda_causal=0.5,
-        causal_margin=0.05,
+        lambda_asi=0.5,
+        asi_margin=0.05,
         map_weight=5e-5,
         warmup_epochs=5,
-        ogcf_dropout=0.15,
+        dcf_dropout=0.15,
     ),
-    "ogcf_causal_vindr": TrainerConfig(
-        model_name="ogcf_causal",
+    "dcf_asi_vindr": TrainerConfig(
+        model_name="dcf_asi",
         dataset_name="vindr",
         csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/GatedOGCF_Causal_vindr",
+        save_dir=r"./checkpoints/DCF_ASI_vindr",
         epochs=50,
         batch_size=2,
         gradient_accumulation_steps=4,
         learning_rate=1e-4,
         vis_dim=640,
         train_ratio=0.85,
-        lambda_causal=0.5,
-        causal_margin=0.05,
+        lambda_asi=0.5,
+        asi_margin=0.05,
         warmup_epochs=5,
-        ogcf_dropout=0.15,
+        dcf_dropout=0.15,
     ),
-    "ogcf_causal_graph_inbreast": TrainerConfig(
-        model_name="ogcf_causal_graph",
+    "clear_mammo_inbreast": TrainerConfig(
+        model_name="clear_mammo",
         dataset_name="inbreast",
         csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/GatedOGCF_CausalGraph_inbreast_v2",  # v2: corrected report text
+        save_dir=r"./checkpoints/CLEAR_Mammo_inbreast",
         epochs=80,
         batch_size=2,
         gradient_accumulation_steps=4,
@@ -473,35 +474,35 @@ PRESET_CONFIGS = {
         train_ratio=0.85,
         gat_hidden_dim=64,
         gat_dropout=0.15,
-        lambda_causal=0.15,
-        causal_margin=0.05,
+        lambda_asi=0.15,
+        asi_margin=0.05,
         map_weight=5e-5,
         warmup_epochs=5,
-        causal_objective="label_aware",
+        asi_objective="label_aware",
         probability_margin=0.01,
         uncertainty_weight=0.25,
         consistency_weight=0.05,
-        causal_start_epoch=2,
-        causal_warmup_epochs=8,
+        asi_start_epoch=2,
+        asi_warmup_epochs=8,
         factual_weight=0.5,
         report_corruption_prob=0.2,
         report_corruption_max_changes=2,
         early_stopping_patience=15,
         backbone_lr_ratio=0.03,
-        ogcf_beta_init=0.2,
-        graph_gate_init=0.1,
-        causal_gate_init=0.2,
-        causal_max_strength=0.5,
-        causal_subspace_rank=8,
+        dcf_beta_init=0.2,
+        tcr_gate_init=0.1,
+        asi_gate_init=0.2,
+        asi_max_strength=0.5,
+        asi_rank=8,
         split_mode="csv",
         positive_sampling_fraction=0.35,
     ),
-    "ogcf_causal_graph_vindr": TrainerConfig(
-        model_name="ogcf_causal_graph",
+    "clear_mammo_vindr": TrainerConfig(
+        model_name="clear_mammo",
         dataset_name="vindr",
         csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/GatedOGCF_CausalGraph_vindr_v3",  # v3: new dataset version
+        save_dir=r"./checkpoints/CLEAR_Mammo_vindr",
         epochs=50,
         batch_size=2,
         gradient_accumulation_steps=4,
@@ -513,34 +514,34 @@ PRESET_CONFIGS = {
         train_ratio=0.85,
         gat_hidden_dim=64,
         gat_dropout=0.15,
-        lambda_causal=0.15,
-        causal_margin=0.05,
+        lambda_asi=0.15,
+        asi_margin=0.05,
         map_weight=5e-5,
         warmup_epochs=5,
-        causal_objective="label_aware",
+        asi_objective="label_aware",
         probability_margin=0.01,
         uncertainty_weight=0.25,
         consistency_weight=0.05,
-        causal_start_epoch=2,
-        causal_warmup_epochs=8,
+        asi_start_epoch=2,
+        asi_warmup_epochs=8,
         factual_weight=0.5,
         report_corruption_prob=0.2,
         report_corruption_max_changes=2,
         early_stopping_patience=12,
         backbone_lr_ratio=0.03,
-        ogcf_beta_init=0.2,
-        graph_gate_init=0.1,
-        causal_gate_init=0.2,
-        causal_max_strength=0.5,
-        causal_subspace_rank=8,
+        dcf_beta_init=0.2,
+        tcr_gate_init=0.1,
+        asi_gate_init=0.2,
+        asi_max_strength=0.5,
+        asi_rank=8,
         split_mode="csv",
     ),
-    "rcmammo_causal_inbreast": TrainerConfig(
-        model_name="rcmammo_causal",
+    "rcml_asi_inbreast": TrainerConfig(
+        model_name="rcml_asi",
         dataset_name="inbreast",
         csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/MammoRCML_Causal_inbreast",
+        save_dir=r"./checkpoints/RCML_ASI_inbreast",
         epochs=50,
         batch_size=2,
         gradient_accumulation_steps=4,
@@ -549,32 +550,32 @@ PRESET_CONFIGS = {
         vis_dim=640,
         freeze_visual_backbone=False,
         train_ratio=0.85,
-        lambda_causal=0.5,
-        causal_margin=0.05,
+        lambda_asi=0.5,
+        asi_margin=0.05,
         map_weight=5e-5,
         warmup_epochs=5,
     ),
-    "rcmammo_causal_cdd": TrainerConfig(
-        model_name="rcmammo_causal",
+    "rcml_asi_cdd": TrainerConfig(
+        model_name="rcml_asi",
         dataset_name="cdd",
         csv_path=os.path.join(DATALOADER_DIR, "cdd_cesm.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/MammoRCML_Causal_cdd",
+        save_dir=r"./checkpoints/RCML_ASI_cdd",
         epochs=50,
         batch_size=2,
         gradient_accumulation_steps=4,
         learning_rate=1e-4,
         vis_dim=640,
-        lambda_causal=0.5,
-        causal_margin=0.05,
+        lambda_asi=0.5,
+        asi_margin=0.05,
         warmup_epochs=5,
     ),
-    "rcmammo_causal_vindr": TrainerConfig(
-        model_name="rcmammo_causal",
+    "rcml_asi_vindr": TrainerConfig(
+        model_name="rcml_asi",
         dataset_name="vindr",
         csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/MammoRCML_Causal_vindr",
+        save_dir=r"./checkpoints/RCML_ASI_vindr",
         epochs=50,
         batch_size=2,
         gradient_accumulation_steps=4,
@@ -583,16 +584,16 @@ PRESET_CONFIGS = {
         vis_dim=640,
         freeze_visual_backbone=False,
         train_ratio=0.85,
-        lambda_causal=0.5,
-        causal_margin=0.05,
+        lambda_asi=0.5,
+        asi_margin=0.05,
         warmup_epochs=5,
     ),
-    "rcmammo_graph_inbreast": TrainerConfig(
-        model_name="rcmammo_graph",
+    "rcml_tcr_inbreast": TrainerConfig(
+        model_name="rcml_tcr",
         dataset_name="inbreast",
         csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/MammoRCML_Graph_inbreast",
+        save_dir=r"./checkpoints/RCML_TCR_inbreast",
         epochs=50,
         batch_size=2,
         gradient_accumulation_steps=2,
@@ -604,23 +605,23 @@ PRESET_CONFIGS = {
         gat_hidden_dim=64,
         gat_dropout=0.3,
     ),
-    "rcmammo_graph_cdd": TrainerConfig(
-        model_name="rcmammo_graph",
+    "rcml_tcr_cdd": TrainerConfig(
+        model_name="rcml_tcr",
         dataset_name="cdd",
         csv_path=os.path.join(DATALOADER_DIR, "cdd_cesm.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/MammoRCML_Graph_cdd",
+        save_dir=r"./checkpoints/RCML_TCR_cdd",
         epochs=50,
         batch_size=2,
         gradient_accumulation_steps=2,
         vis_dim=640,
     ),
-    "rcmammo_causal_graph_inbreast": TrainerConfig(
-        model_name="rcmammo_causal_graph",
+    "rcml_tcr_asi_inbreast": TrainerConfig(
+        model_name="rcml_tcr_asi",
         dataset_name="inbreast",
         csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/MammoRCML_CausalGraph_inbreast",
+        save_dir=r"./checkpoints/RCML_TCR_ASI_inbreast",
         epochs=50,
         batch_size=2,
         gradient_accumulation_steps=4,
@@ -631,32 +632,32 @@ PRESET_CONFIGS = {
         train_ratio=0.85,
         gat_hidden_dim=64,
         gat_dropout=0.3,
-        lambda_causal=0.5,
-        causal_margin=0.05,
+        lambda_asi=0.5,
+        asi_margin=0.05,
         map_weight=5e-5,
         warmup_epochs=5,
     ),
-    "rcmammo_causal_graph_cdd": TrainerConfig(
-        model_name="rcmammo_causal_graph",
+    "rcml_tcr_asi_cdd": TrainerConfig(
+        model_name="rcml_tcr_asi",
         dataset_name="cdd",
         csv_path=os.path.join(DATALOADER_DIR, "cdd_cesm.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/MammoRCML_CausalGraph_cdd",
+        save_dir=r"./checkpoints/RCML_TCR_ASI_cdd",
         epochs=50,
         batch_size=2,
         gradient_accumulation_steps=4,
         learning_rate=1e-4,
         vis_dim=640,
-        lambda_causal=0.5,
-        causal_margin=0.05,
+        lambda_asi=0.5,
+        asi_margin=0.05,
         warmup_epochs=5,
     ),
-    "rcmammo_causal_graph_vindr": TrainerConfig(
-        model_name="rcmammo_causal_graph",
+    "rcml_tcr_asi_vindr": TrainerConfig(
+        model_name="rcml_tcr_asi",
         dataset_name="vindr",
         csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/MammoRCML_CausalGraph_vindr",
+        save_dir=r"./checkpoints/RCML_TCR_ASI_vindr",
         epochs=50,
         batch_size=2,
         gradient_accumulation_steps=4,
@@ -665,16 +666,16 @@ PRESET_CONFIGS = {
         vis_dim=640,
         freeze_visual_backbone=False,
         train_ratio=0.85,
-        lambda_causal=0.5,
-        causal_margin=0.05,
+        lambda_asi=0.5,
+        asi_margin=0.05,
         warmup_epochs=5,
     ),
-    "ogcf_graph_inbreast": TrainerConfig(
-        model_name="ogcf_graph",
+    "dcf_tcr_inbreast": TrainerConfig(
+        model_name="dcf_tcr",
         dataset_name="inbreast",
         csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/GatedOGCF_Graph_inbreast",
+        save_dir=r"./checkpoints/DCF_TCR_inbreast",
         epochs=30,
         batch_size=2,
         gradient_accumulation_steps=2,
@@ -688,15 +689,15 @@ PRESET_CONFIGS = {
         kappa_entropy=0.08,
         gat_hidden_dim=64,
         gat_dropout=0.3,
-        ogcf_dropout=0.3,
+        dcf_dropout=0.3,
         warmup_epochs=5,
     ),
-    "ogcf_graph_cdd": TrainerConfig(
-        model_name="ogcf_graph",
+    "dcf_tcr_cdd": TrainerConfig(
+        model_name="dcf_tcr",
         dataset_name="cdd",
         csv_path=os.path.join(DATALOADER_DIR, "cdd_cesm.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/GatedOGCF_Graph_cdd",
+        save_dir=r"./checkpoints/DCF_TCR_cdd",
         epochs=80,
         batch_size=2,
         gradient_accumulation_steps=4,
@@ -740,12 +741,12 @@ PRESET_CONFIGS = {
         loss_type="ce",
         train_ratio=0.85,
     ),
-    "rcmammo_vindr": TrainerConfig(
-        model_name="rcmammo",
+    "rcml_vindr": TrainerConfig(
+        model_name="rcml",
         dataset_name="vindr",
         csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/MammoRCML_vindr",
+        save_dir=r"./checkpoints/RCML_vindr",
         epochs=50,
         batch_size=2,
         gradient_accumulation_steps=2,
@@ -755,12 +756,12 @@ PRESET_CONFIGS = {
         freeze_visual_backbone=False,
         train_ratio=0.85,
     ),
-    "rcmammo_graph_vindr": TrainerConfig(
-        model_name="rcmammo_graph",
+    "rcml_tcr_vindr": TrainerConfig(
+        model_name="rcml_tcr",
         dataset_name="vindr",
         csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/MammoRCML_Graph_vindr",
+        save_dir=r"./checkpoints/RCML_TCR_vindr",
         epochs=50,
         batch_size=2,
         gradient_accumulation_steps=2,
@@ -770,12 +771,12 @@ PRESET_CONFIGS = {
         freeze_visual_backbone=False,
         train_ratio=0.85,
     ),
-    "ogcf_graph_vindr": TrainerConfig(
-        model_name="ogcf_graph",
+    "dcf_tcr_vindr": TrainerConfig(
+        model_name="dcf_tcr",
         dataset_name="vindr",
         csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
         gmic_weights=None,
-        save_dir=r"./checkpoints/GatedOGCF_Graph_vindr",
+        save_dir=r"./checkpoints/DCF_TCR_vindr",
         epochs=50,
         batch_size=2,
         gradient_accumulation_steps=4,
@@ -794,24 +795,24 @@ PRESET_CONFIGS = {
 def _register_formal_module_ablation_presets():
     """Create clean RCML/RCA module ablations from family baselines.
 
-    The historical Graph/Causal presets also changed optimizer and freezing
+    The historical TCR/ASI presets also changed optimizer and freezing
     settings, which confounds a module ablation. These formal presets clone
     the matching dataset baseline and change only the model variant plus the
     parameters required by the added module.
     """
-    graph_options = {"gat_hidden_dim": 64, "gat_dropout": 0.3}
-    causal_options = {
-        "lambda_causal": 0.5,
-        "causal_margin": 0.05,
+    tcr_options = {"gat_hidden_dim": 64, "gat_dropout": 0.3}
+    asi_options = {
+        "lambda_asi": 0.5,
+        "asi_margin": 0.05,
         "map_weight": 5e-5,
         "warmup_epochs": 5,
     }
     variants = {
-        "graph": graph_options,
-        "causal": causal_options,
-        "causal_graph": {**graph_options, **causal_options},
+        "tcr": tcr_options,
+        "asi": asi_options,
+        "tcr_asi": {**tcr_options, **asi_options},
     }
-    for family in ("rcmammo", "rca"):
+    for family in ("rcml", "rca"):
         for dataset in ("vindr", "inbreast"):
             baseline = PRESET_CONFIGS[f"{family}_{dataset}"]
             for suffix, module_options in variants.items():
@@ -832,27 +833,27 @@ def create_model(config: TrainerConfig, device):
     return model_cls(config, device)
 
 
-GRAPH_NEW_MODULE_PREFIXES = (
-    "graph_module.",
-    "graph_pool_proj.",
-    "graph_pool_score.",
-    "graph_conflict_temperature",
-    "graph_gate.",
-    "graph_logit_head.",
+TCR_NEW_MODULE_PREFIXES = (
+    "tcr.",
+    "tcr_pool_proj.",
+    "tcr_pool_score.",
+    "tcr_conflict_temperature",
+    "tcr_gate.",
+    "tcr_logit_head.",
 )
 
-CAUSAL_NEW_MODULE_PREFIXES = (
-    "causal_proj_v.",
-    "causal_proj_t.",
-    "causal_proj_t_back.",
-    "causal_subspace.",
-    "causal_strength_gate.",
-    "causal_logit_head.",
+ASI_NEW_MODULE_PREFIXES = (
+    "asi_proj_v.",
+    "asi_proj_t.",
+    "asi_proj_t_back.",
+    "asi.",
+    "asi_strength_gate.",
+    "asi_logit_head.",
 )
 
 CLEAR_NEW_MODULE_PREFIXES = (
-    *GRAPH_NEW_MODULE_PREFIXES,
-    *CAUSAL_NEW_MODULE_PREFIXES,
+    *TCR_NEW_MODULE_PREFIXES,
+    *ASI_NEW_MODULE_PREFIXES,
 )
 
 
@@ -860,10 +861,10 @@ def warmstart_scope_allows(name, scope):
     """Return whether *name* is intentionally loaded for a warm-start scope."""
     if scope == "all":
         return True
-    if scope == "graph":
-        return not name.startswith(CAUSAL_NEW_MODULE_PREFIXES)
-    if scope == "causal":
-        return not name.startswith(GRAPH_NEW_MODULE_PREFIXES)
+    if scope == "tcr":
+        return not name.startswith(ASI_NEW_MODULE_PREFIXES)
+    if scope == "asi":
+        return not name.startswith(TCR_NEW_MODULE_PREFIXES)
     if scope == "shared":
         return not name.startswith(CLEAR_NEW_MODULE_PREFIXES)
     raise ValueError(f"unknown warm-start scope: {scope}")
@@ -884,8 +885,7 @@ def load_warmstart_checkpoint(model, checkpoint_path, device, scope="shared"):
     target_state = model.state_dict()
     matched = {}
     skipped_shape = []
-    for name, value in source_state.items():
-        clean_name = name.removeprefix("module.")
+    for clean_name, value in normalize_checkpoint_keys(source_state).items():
         if not warmstart_scope_allows(clean_name, scope):
             continue
         if clean_name not in target_state:
@@ -901,9 +901,9 @@ def load_warmstart_checkpoint(model, checkpoint_path, device, scope="shared"):
         )
     message = model.load_state_dict(matched, strict=False)
     scope_label = {
-        "shared": "shared OGCF only",
-        "graph": "shared OGCF + Graph",
-        "causal": "shared OGCF + Causal",
+        "shared": "shared components only",
+        "tcr": "shared components + TCR",
+        "asi": "shared components + ASI",
         "all": "all compatible modules",
     }[scope]
     print(f">>> Warm-start checkpoint ({scope_label}): {checkpoint_path}")
@@ -930,12 +930,12 @@ def file_fingerprint(path):
     }
 
 
-@register_model("rcmammo")
-def create_rcmammo(config: TrainerConfig, device):
+@register_model("rcml")
+def create_rcml(config: TrainerConfig, device):
     from src.models.Gmic import GMIC_MultiView_Wrapper
     from src.models.RCML import RCML
-    from src.models.CLEAR_Mammo import Integrated_Mammo_RCML
-    from src.function.rcml_loss import IntegratedEvidenceLoss
+    from src.models.CLEAR_Mammo import EvidenceModel
+    from src.function.losses import IntegratedEvidenceLoss
 
     gmic_config = {
         "device_type": "gpu",
@@ -958,12 +958,12 @@ def create_rcmammo(config: TrainerConfig, device):
         num_classes=config.num_classes
     )
 
-    model = Integrated_Mammo_RCML(
+    model = EvidenceModel(
         visual_net, rcml_net,
         text_dim=config.txt_dim,
         visual_dim=config.vis_dim,
         freeze_clip=True,
-        causal_subspace_rank=config.extra.get("causal_subspace_rank", 8),
+        asi_rank=config.extra.get("asi_rank", 8),
     ).to(device)
 
     if config.gmic_weights and os.path.exists(config.gmic_weights):
@@ -976,12 +976,12 @@ def create_rcmammo(config: TrainerConfig, device):
     return model, criterion
 
 
-@register_model("rcmammo_causal")
-def create_rcmammo_causal(config: TrainerConfig, device):
+@register_model("rcml_asi")
+def create_rcml_asi(config: TrainerConfig, device):
     from src.models.Gmic import GMIC_MultiView_Wrapper
     from src.models.RCML import RCML
-    from src.models.CLEAR_Mammo import Integrated_Mammo_RCML
-    from src.function.rcml_loss import CausalEvidentialLoss
+    from src.models.CLEAR_Mammo import EvidenceModel
+    from src.function.losses import PairedEvidentialLoss
 
     gmic_config = {
         "device_type": "gpu",
@@ -1004,12 +1004,12 @@ def create_rcmammo_causal(config: TrainerConfig, device):
         num_classes=config.num_classes
     )
 
-    model = Integrated_Mammo_RCML(
+    model = EvidenceModel(
         visual_net, rcml_net,
         text_dim=config.txt_dim,
         visual_dim=config.vis_dim,
         freeze_clip=True,
-        causal_subspace_rank=config.extra.get("causal_subspace_rank", 8),
+        asi_rank=config.extra.get("asi_rank", 8),
     ).to(device)
 
     if config.gmic_weights and os.path.exists(config.gmic_weights):
@@ -1018,21 +1018,21 @@ def create_rcmammo_causal(config: TrainerConfig, device):
         except Exception as e:
             raise RuntimeError("Cannot load the supplied GMIC weights") from e
 
-    lambda_causal = config.extra.get("lambda_causal", 0.5)
-    causal_margin = config.extra.get("causal_margin", 0.05)
+    lambda_asi = config.extra.get("lambda_asi", 0.5)
+    asi_margin = config.extra.get("asi_margin", 0.05)
     map_weight = config.extra.get("map_weight", 1e-4)
-    criterion = CausalEvidentialLoss(
+    criterion = PairedEvidentialLoss(
         num_classes=config.num_classes,
-        lambda_causal=lambda_causal,
-        margin=causal_margin,
+        lambda_asi=lambda_asi,
+        margin=asi_margin,
         map_weight=map_weight,
         factual_weight=config.extra.get("factual_weight", 0.25),
-        causal_objective=config.extra.get("causal_objective", "uncertainty"),
+        asi_objective=config.extra.get("asi_objective", "uncertainty"),
         probability_margin=config.extra.get("probability_margin", 0.0),
         uncertainty_weight=config.extra.get("uncertainty_weight", 0.25),
         consistency_weight=config.extra.get("consistency_weight", 0.0),
-        causal_start_epoch=config.extra.get("causal_start_epoch", 0),
-        causal_warmup_epochs=config.extra.get("causal_warmup_epochs", 0),
+        asi_start_epoch=config.extra.get("asi_start_epoch", 0),
+        asi_warmup_epochs=config.extra.get("asi_warmup_epochs", 0),
     ).to(device)
     return model, criterion
 
@@ -1041,8 +1041,8 @@ def create_rcmammo_causal(config: TrainerConfig, device):
 def create_rca(config: TrainerConfig, device):
     from src.models.Gmic import GMIC_MultiView_Wrapper
     from src.models.RCML import RCA
-    from src.models.CLEAR_Mammo import Integrated_Mammo_RCML
-    from src.function.rcml_loss import IntegratedEvidenceLoss
+    from src.models.CLEAR_Mammo import EvidenceModel
+    from src.function.losses import IntegratedEvidenceLoss
 
     gmic_config = {
         "device_type": "gpu",
@@ -1066,12 +1066,12 @@ def create_rca(config: TrainerConfig, device):
         beta=0.9  # RCA 默认设置
     )
 
-    model = Integrated_Mammo_RCML(
+    model = EvidenceModel(
         visual_net, rca_net,
         text_dim=config.txt_dim,
         visual_dim=config.vis_dim,
         freeze_clip=True,
-        causal_subspace_rank=config.extra.get("causal_subspace_rank", 8),
+        asi_rank=config.extra.get("asi_rank", 8),
     ).to(device)
 
     model = model.to(device)
@@ -1086,12 +1086,12 @@ def create_rca(config: TrainerConfig, device):
     return model, criterion
 
 
-@register_model("rca_graph")
-def create_rca_graph(config: TrainerConfig, device):
+@register_model("rca_tcr")
+def create_rca_tcr(config: TrainerConfig, device):
     from src.models.Gmic import GMIC_MultiView_Wrapper
     from src.models.RCML import RCA
-    from src.models.CLEAR_Mammo import Integrated_Mammo_RCML_Graph
-    from src.function.rcml_loss import IntegratedEvidenceLoss
+    from src.models.CLEAR_Mammo import EvidenceModelWithTCR
+    from src.function.losses import IntegratedEvidenceLoss
 
     gmic_config = {
         "device_type": "gpu", "gpu_number": 0,
@@ -1105,11 +1105,11 @@ def create_rca_graph(config: TrainerConfig, device):
 
     graph_gat_dim = config.extra.get("gat_hidden_dim", None)
     graph_dropout = config.extra.get("gat_dropout", 0.4)
-    model = Integrated_Mammo_RCML_Graph(
+    model = EvidenceModelWithTCR(
         visual_net, rca_net, text_dim=config.txt_dim, visual_dim=config.vis_dim,
         freeze_clip=True, gat_hidden_dim=graph_gat_dim,
-        gat_dropout=graph_dropout, graph_pool_dropout=graph_dropout,
-        causal_subspace_rank=config.extra.get("causal_subspace_rank", 8),
+        gat_dropout=graph_dropout, tcr_pool_dropout=graph_dropout,
+        asi_rank=config.extra.get("asi_rank", 8),
     ).to(device)
 
     if config.gmic_weights and os.path.exists(config.gmic_weights):
@@ -1120,12 +1120,12 @@ def create_rca_graph(config: TrainerConfig, device):
     return model, criterion
 
 
-@register_model("rca_causal")
-def create_rca_causal(config: TrainerConfig, device):
+@register_model("rca_asi")
+def create_rca_asi(config: TrainerConfig, device):
     from src.models.Gmic import GMIC_MultiView_Wrapper
     from src.models.RCML import RCA
-    from src.models.CLEAR_Mammo import Integrated_Mammo_RCML
-    from src.function.rcml_loss import CausalEvidentialLoss
+    from src.models.CLEAR_Mammo import EvidenceModel
+    from src.function.losses import PairedEvidentialLoss
 
     gmic_config = {
         "device_type": "gpu", "gpu_number": 0,
@@ -1137,30 +1137,30 @@ def create_rca_causal(config: TrainerConfig, device):
     rca_net = RCA(num_views=2, dims=[[config.vis_dim, 256], [config.txt_dim, 256]],
                   num_classes=config.num_classes, beta=0.9)
 
-    model = Integrated_Mammo_RCML(
+    model = EvidenceModel(
         visual_net, rca_net, text_dim=config.txt_dim,
         visual_dim=config.vis_dim, freeze_clip=True,
-        causal_subspace_rank=config.extra.get("causal_subspace_rank", 8),
+        asi_rank=config.extra.get("asi_rank", 8),
     ).to(device)
 
     if config.gmic_weights and os.path.exists(config.gmic_weights):
         try: model.load_visual_weights(config.gmic_weights, device)
         except Exception as e: print(f"Warning: Failed to load GMIC weights: {e}")
 
-    lambda_causal = config.extra.get("lambda_causal", 0.5)
-    causal_margin = config.extra.get("causal_margin", 0.05)
+    lambda_asi = config.extra.get("lambda_asi", 0.5)
+    asi_margin = config.extra.get("asi_margin", 0.05)
     map_weight = config.extra.get("map_weight", 5e-5)
-    criterion = CausalEvidentialLoss(num_classes=config.num_classes, lambda_causal=lambda_causal,
-                                      margin=causal_margin, map_weight=map_weight).to(device)
+    criterion = PairedEvidentialLoss(num_classes=config.num_classes, lambda_asi=lambda_asi,
+                                      margin=asi_margin, map_weight=map_weight).to(device)
     return model, criterion
 
 
-@register_model("rca_causal_graph")
-def create_rca_causal_graph(config: TrainerConfig, device):
+@register_model("rca_tcr_asi")
+def create_rca_tcr_asi(config: TrainerConfig, device):
     from src.models.Gmic import GMIC_MultiView_Wrapper
     from src.models.RCML import RCA
-    from src.models.CLEAR_Mammo import Integrated_Mammo_RCML_Graph
-    from src.function.rcml_loss import CausalEvidentialLoss
+    from src.models.CLEAR_Mammo import EvidenceModelWithTCR
+    from src.function.losses import PairedEvidentialLoss
 
     gmic_config = {
         "device_type": "gpu", "gpu_number": 0,
@@ -1174,31 +1174,31 @@ def create_rca_causal_graph(config: TrainerConfig, device):
 
     graph_gat_dim = config.extra.get("gat_hidden_dim", None)
     graph_dropout = config.extra.get("gat_dropout", 0.4)
-    model = Integrated_Mammo_RCML_Graph(
+    model = EvidenceModelWithTCR(
         visual_net, rca_net, text_dim=config.txt_dim, visual_dim=config.vis_dim,
         freeze_clip=True, gat_hidden_dim=graph_gat_dim,
-        gat_dropout=graph_dropout, graph_pool_dropout=graph_dropout,
-        causal_subspace_rank=config.extra.get("causal_subspace_rank", 8),
+        gat_dropout=graph_dropout, tcr_pool_dropout=graph_dropout,
+        asi_rank=config.extra.get("asi_rank", 8),
     ).to(device)
 
     if config.gmic_weights and os.path.exists(config.gmic_weights):
         try: model.load_visual_weights(config.gmic_weights, device)
         except Exception as e: print(f"Warning: Failed to load GMIC weights: {e}")
 
-    lambda_causal = config.extra.get("lambda_causal", 0.5)
-    causal_margin = config.extra.get("causal_margin", 0.05)
+    lambda_asi = config.extra.get("lambda_asi", 0.5)
+    asi_margin = config.extra.get("asi_margin", 0.05)
     map_weight = config.extra.get("map_weight", 5e-5)
-    criterion = CausalEvidentialLoss(num_classes=config.num_classes, lambda_causal=lambda_causal,
-                                      margin=causal_margin, map_weight=map_weight).to(device)
+    criterion = PairedEvidentialLoss(num_classes=config.num_classes, lambda_asi=lambda_asi,
+                                      margin=asi_margin, map_weight=map_weight).to(device)
     return model, criterion
 
 
-@register_model("rcmammo_graph")
-def create_rcmammo_graph(config: TrainerConfig, device):
+@register_model("rcml_tcr")
+def create_rcml_tcr(config: TrainerConfig, device):
     from src.models.Gmic import GMIC_MultiView_Wrapper
     from src.models.RCML import RCML
-    from src.models.CLEAR_Mammo import Integrated_Mammo_RCML_Graph
-    from src.function.rcml_loss import IntegratedEvidenceLoss
+    from src.models.CLEAR_Mammo import EvidenceModelWithTCR
+    from src.function.losses import IntegratedEvidenceLoss
 
     gmic_config = {
         "device_type": "gpu",
@@ -1224,15 +1224,15 @@ def create_rcmammo_graph(config: TrainerConfig, device):
     graph_gat_dim = config.extra.get("gat_hidden_dim", None)
     graph_dropout = config.extra.get("gat_dropout", 0.4)
 
-    model = Integrated_Mammo_RCML_Graph(
+    model = EvidenceModelWithTCR(
         visual_net, rcml_net,
         text_dim=config.txt_dim,
         visual_dim=config.vis_dim,
         freeze_clip=True,
         gat_hidden_dim=graph_gat_dim,
         gat_dropout=graph_dropout,
-        graph_pool_dropout=graph_dropout,
-        causal_subspace_rank=config.extra.get("causal_subspace_rank", 8),
+        tcr_pool_dropout=graph_dropout,
+        asi_rank=config.extra.get("asi_rank", 8),
     ).to(device)
 
     if config.gmic_weights and os.path.exists(config.gmic_weights):
@@ -1245,12 +1245,12 @@ def create_rcmammo_graph(config: TrainerConfig, device):
     return model, criterion
 
 
-@register_model("rcmammo_causal_graph")
-def create_rcmammo_causal_graph(config: TrainerConfig, device):
+@register_model("rcml_tcr_asi")
+def create_rcml_tcr_asi(config: TrainerConfig, device):
     from src.models.Gmic import GMIC_MultiView_Wrapper
     from src.models.RCML import RCML
-    from src.models.CLEAR_Mammo import Integrated_Mammo_RCML_Graph
-    from src.function.rcml_loss import CausalEvidentialLoss
+    from src.models.CLEAR_Mammo import EvidenceModelWithTCR
+    from src.function.losses import PairedEvidentialLoss
 
     gmic_config = {
         "device_type": "gpu",
@@ -1276,15 +1276,15 @@ def create_rcmammo_causal_graph(config: TrainerConfig, device):
     graph_gat_dim = config.extra.get("gat_hidden_dim", None)
     graph_dropout = config.extra.get("gat_dropout", 0.4)
 
-    model = Integrated_Mammo_RCML_Graph(
+    model = EvidenceModelWithTCR(
         visual_net, rcml_net,
         text_dim=config.txt_dim,
         visual_dim=config.vis_dim,
         freeze_clip=True,
         gat_hidden_dim=graph_gat_dim,
         gat_dropout=graph_dropout,
-        graph_pool_dropout=graph_dropout,
-        causal_subspace_rank=config.extra.get("causal_subspace_rank", 8),
+        tcr_pool_dropout=graph_dropout,
+        asi_rank=config.extra.get("asi_rank", 8),
     ).to(device)
 
     if config.gmic_weights and os.path.exists(config.gmic_weights):
@@ -1293,24 +1293,24 @@ def create_rcmammo_causal_graph(config: TrainerConfig, device):
         except Exception as e:
             raise RuntimeError("Cannot load the supplied GMIC weights") from e
 
-    lambda_causal = config.extra.get("lambda_causal", 0.5)
-    causal_margin = config.extra.get("causal_margin", 0.05)
+    lambda_asi = config.extra.get("lambda_asi", 0.5)
+    asi_margin = config.extra.get("asi_margin", 0.05)
     map_weight = config.extra.get("map_weight", 1e-4)
-    criterion = CausalEvidentialLoss(
+    criterion = PairedEvidentialLoss(
         num_classes=config.num_classes,
-        lambda_causal=lambda_causal,
-        margin=causal_margin,
+        lambda_asi=lambda_asi,
+        margin=asi_margin,
         map_weight=map_weight,
     ).to(device)
     return model, criterion
 
 
-@register_model("ogcf_graph")
-def create_ogcf_graph(config: TrainerConfig, device):
+@register_model("dcf_tcr")
+def create_dcf_tcr(config: TrainerConfig, device):
     from src.models.Gmic import GMIC_MultiView_Wrapper
-    from src.models.CLEAR_Mammo import Integrated_Mammo_OGCF_Graph
-    from src.models.standard_fusion import GatedOGCFNet
-    from src.function.rcml_loss import OGCFLoss
+    from src.models.CLEAR_Mammo import CLEARMammo
+    from src.models.standard_fusion import DCFClassifier
+    from src.function.losses import DCFLoss
 
     gmic_config = {
         "device_type": "gpu",
@@ -1327,34 +1327,34 @@ def create_ogcf_graph(config: TrainerConfig, device):
         input_feature_dim=config.vis_dim
     )
 
-    ogcf_net = GatedOGCFNet(
+    dcf_net = DCFClassifier(
         vis_dim=config.vis_dim,
         txt_dim=config.txt_dim,
         hidden_dim=256,
         gate_hidden_dim=128,
-        dropout=config.extra.get("ogcf_dropout", 0.15)
+        dropout=config.extra.get("dcf_dropout", 0.15)
     )
 
     graph_gat_dim = config.extra.get("gat_hidden_dim", None)
     graph_dropout = config.extra.get("gat_dropout", 0.4)
 
-    model = Integrated_Mammo_OGCF_Graph(
-        visual_net, ogcf_net,
+    model = CLEARMammo(
+        visual_net, dcf_net,
         text_dim=config.txt_dim,
         visual_dim=config.vis_dim,
         freeze_clip=True,
         gat_hidden_dim=graph_gat_dim,
         gat_dropout=graph_dropout,
-        graph_pool_dropout=graph_dropout,
-        graph_gate_init=config.extra.get("graph_gate_init", 0.1),
-        graph_max_strength=config.extra.get("graph_max_strength", 1.0),
-        graph_logit_max_strength=config.extra.get(
-            "graph_logit_max_strength", 0.0
+        tcr_pool_dropout=graph_dropout,
+        tcr_gate_init=config.extra.get("tcr_gate_init", 0.1),
+        tcr_max_strength=config.extra.get("tcr_max_strength", 1.0),
+        tcr_logit_max_strength=config.extra.get(
+            "tcr_logit_max_strength", 0.0
         ),
-        causal_logit_max_strength=config.extra.get(
-            "causal_logit_max_strength", 0.0
+        asi_logit_max_strength=config.extra.get(
+            "asi_logit_max_strength", 0.0
         ),
-        causal_subspace_rank=config.extra.get("causal_subspace_rank", 8),
+        asi_rank=config.extra.get("asi_rank", 8),
     ).to(device)
 
     if config.gmic_weights and os.path.exists(config.gmic_weights):
@@ -1363,22 +1363,22 @@ def create_ogcf_graph(config: TrainerConfig, device):
         except Exception as e:
             raise RuntimeError("Cannot load the supplied GMIC weights") from e
 
-    graph_map_weight = config.extra.get("map_weight", 1e-4)
-    graph_kappa_entropy = config.extra.get("kappa_entropy", 0.01)
-    criterion = OGCFLoss(
-        map_weight=graph_map_weight,
+    tcr_map_weight = config.extra.get("map_weight", 1e-4)
+    tcr_kappa_entropy = config.extra.get("kappa_entropy", 0.01)
+    criterion = DCFLoss(
+        map_weight=tcr_map_weight,
         kappa_sparsity=0.0,
-        kappa_entropy=graph_kappa_entropy
+        kappa_entropy=tcr_kappa_entropy
     ).to(device)
     return model, criterion
 
 
-@register_model("ogcf_causal_graph")
-def create_ogcf_causal_graph(config: TrainerConfig, device):
+@register_model("clear_mammo")
+def create_clear_mammo(config: TrainerConfig, device):
     from src.models.Gmic import GMIC_MultiView_Wrapper
-    from src.models.CLEAR_Mammo import Integrated_Mammo_OGCF_Graph
-    from src.models.standard_fusion import GatedOGCFNet
-    from src.function.rcml_loss import CausalEvidentialLoss, CausalOGCFLoss
+    from src.models.CLEAR_Mammo import CLEARMammo
+    from src.models.standard_fusion import DCFClassifier
+    from src.function.losses import PairedEvidentialLoss, PairedDCFLoss
 
     gmic_config = {
         "device_type": "gpu", "gpu_number": 0,
@@ -1396,35 +1396,35 @@ def create_ogcf_causal_graph(config: TrainerConfig, device):
         input_feature_dim=config.vis_dim
     )
 
-    ogcf_net = GatedOGCFNet(
+    dcf_net = DCFClassifier(
         vis_dim=config.vis_dim, txt_dim=config.txt_dim,
         hidden_dim=256, gate_hidden_dim=128,
-        dropout=config.extra.get("ogcf_dropout", 0.15),
-        initial_beta=config.extra.get("ogcf_beta_init", 0.2),
+        dropout=config.extra.get("dcf_dropout", 0.15),
+        initial_beta=config.extra.get("dcf_beta_init", 0.2),
     )
 
     graph_gat_dim = config.extra.get("gat_hidden_dim", None)
     graph_dropout = config.extra.get("gat_dropout", 0.4)
 
-    model = Integrated_Mammo_OGCF_Graph(
-        visual_net, ogcf_net,
+    model = CLEARMammo(
+        visual_net, dcf_net,
         text_dim=config.txt_dim,
         visual_dim=config.vis_dim,
         freeze_clip=True,
         gat_hidden_dim=graph_gat_dim,
         gat_dropout=graph_dropout,
-        graph_pool_dropout=graph_dropout,
-        graph_gate_init=config.extra.get("graph_gate_init", 0.1),
-        causal_gate_init=config.extra.get("causal_gate_init", 0.2),
-        graph_max_strength=config.extra.get("graph_max_strength", 1.0),
-        causal_max_strength=config.extra.get("causal_max_strength", 0.5),
-        graph_logit_max_strength=config.extra.get(
-            "graph_logit_max_strength", 0.0
+        tcr_pool_dropout=graph_dropout,
+        tcr_gate_init=config.extra.get("tcr_gate_init", 0.1),
+        asi_gate_init=config.extra.get("asi_gate_init", 0.2),
+        tcr_max_strength=config.extra.get("tcr_max_strength", 1.0),
+        asi_max_strength=config.extra.get("asi_max_strength", 0.5),
+        tcr_logit_max_strength=config.extra.get(
+            "tcr_logit_max_strength", 0.0
         ),
-        causal_logit_max_strength=config.extra.get(
-            "causal_logit_max_strength", 0.0
+        asi_logit_max_strength=config.extra.get(
+            "asi_logit_max_strength", 0.0
         ),
-        causal_subspace_rank=config.extra.get("causal_subspace_rank", 8),
+        asi_rank=config.extra.get("asi_rank", 8),
         unfreeze_clip_layers=config.extra.get("unfreeze_clip_layers", 0),
     ).to(device)
 
@@ -1434,34 +1434,34 @@ def create_ogcf_causal_graph(config: TrainerConfig, device):
         except Exception as e:
             raise RuntimeError("Cannot load the supplied GMIC weights") from e
 
-    lambda_causal = config.extra.get("lambda_causal", 0.5)
-    causal_margin = config.extra.get("causal_margin", 0.05)
+    lambda_asi = config.extra.get("lambda_asi", 0.5)
+    asi_margin = config.extra.get("asi_margin", 0.05)
     map_weight = config.extra.get("map_weight", 5e-5)
-    if config.extra.get("causal_loss_family", "edl") == "ogcf_ce":
-        criterion = CausalOGCFLoss(
-            lambda_causal=lambda_causal,
+    if config.extra.get("asi_loss_family", "edl") == "dcf_ce":
+        criterion = PairedDCFLoss(
+            lambda_asi=lambda_asi,
             probability_margin=config.extra.get("probability_margin", 0.01),
             consistency_weight=config.extra.get("consistency_weight", 0.05),
             factual_weight=config.extra.get("factual_weight", 0.5),
             map_weight=map_weight,
             kappa_entropy=config.extra.get("kappa_entropy", 0.005),
-            causal_start_epoch=config.extra.get("causal_start_epoch", 0),
-            causal_warmup_epochs=config.extra.get("causal_warmup_epochs", 3),
+            asi_start_epoch=config.extra.get("asi_start_epoch", 0),
+            asi_warmup_epochs=config.extra.get("asi_warmup_epochs", 3),
             focal_gamma=config.extra.get("focal_gamma", 0.0),
         ).to(device)
     else:
-        criterion = CausalEvidentialLoss(
+        criterion = PairedEvidentialLoss(
             num_classes=config.num_classes,
-            lambda_causal=lambda_causal,
-            margin=causal_margin,
+            lambda_asi=lambda_asi,
+            margin=asi_margin,
             map_weight=map_weight,
             factual_weight=config.extra.get("factual_weight", 0.5),
-            causal_objective=config.extra.get("causal_objective", "label_aware"),
+            asi_objective=config.extra.get("asi_objective", "label_aware"),
             probability_margin=config.extra.get("probability_margin", 0.01),
             uncertainty_weight=config.extra.get("uncertainty_weight", 0.25),
             consistency_weight=config.extra.get("consistency_weight", 0.05),
-            causal_start_epoch=config.extra.get("causal_start_epoch", 2),
-            causal_warmup_epochs=config.extra.get("causal_warmup_epochs", 8),
+            asi_start_epoch=config.extra.get("asi_start_epoch", 2),
+            asi_warmup_epochs=config.extra.get("asi_warmup_epochs", 8),
             focal_gamma=config.extra.get("focal_gamma", 0.0),
         ).to(device)
     return model, criterion
@@ -1471,7 +1471,7 @@ def create_ogcf_causal_graph(config: TrainerConfig, device):
 def create_concat(config: TrainerConfig, device):
     from src.models.Gmic import GMIC_MultiView_Wrapper
     from src.models.standard_fusion import Integrated_Mammo_Concat
-    from src.function.rcml_loss import IntegratedAttentionLoss
+    from src.function.losses import IntegratedAttentionLoss
 
     gmic_config = {"device_type": "gpu", "gpu_number": 0, "crop_shape": (224, 224)}
 
@@ -1498,11 +1498,11 @@ def create_concat(config: TrainerConfig, device):
     return model, criterion
 
 
-@register_model("ogcf")
-def create_ogcf(config: TrainerConfig, device):
+@register_model("dcf")
+def create_dcf(config: TrainerConfig, device):
     from src.models.Gmic import GMIC_MultiView_Wrapper
-    from src.models.standard_fusion import Integrated_Mammo_GatedOGCF
-    from src.function.rcml_loss import OGCFLoss
+    from src.models.standard_fusion import DCFModel
+    from src.function.losses import DCFLoss
 
     gmic_config = {"device_type": "gpu", "gpu_number": 0, "crop_shape": (224, 224)}
 
@@ -1512,15 +1512,15 @@ def create_ogcf(config: TrainerConfig, device):
         input_feature_dim=config.vis_dim
     )
 
-    model = Integrated_Mammo_GatedOGCF(
+    model = DCFModel(
         gmic_wrapper=visual_net,
         text_dim=config.txt_dim,
         visual_dim=config.vis_dim,
         freeze_clip=True,
         gate_hidden_dim=128,
-        dropout=config.extra.get("ogcf_dropout", 0.15),
-        initial_beta=config.extra.get("ogcf_beta_init", 0.2),
-        causal_subspace_rank=config.extra.get("causal_subspace_rank", 8),
+        dropout=config.extra.get("dcf_dropout", 0.15),
+        initial_beta=config.extra.get("dcf_beta_init", 0.2),
+        asi_rank=config.extra.get("asi_rank", 8),
     ).to(device)
 
     if config.gmic_weights and os.path.exists(config.gmic_weights):
@@ -1529,7 +1529,7 @@ def create_ogcf(config: TrainerConfig, device):
         except Exception as e:
             raise RuntimeError("Cannot load the supplied GMIC weights") from e
 
-    criterion = OGCFLoss(
+    criterion = DCFLoss(
         map_weight=config.extra.get("map_weight", 1e-4),
         kappa_sparsity=0.0,
         kappa_entropy=config.extra.get("kappa_entropy", 0.005)
@@ -1537,11 +1537,11 @@ def create_ogcf(config: TrainerConfig, device):
     return model, criterion
 
 
-@register_model("ogcf_causal")
-def create_ogcf_causal(config: TrainerConfig, device):
+@register_model("dcf_asi")
+def create_dcf_asi(config: TrainerConfig, device):
     from src.models.Gmic import GMIC_MultiView_Wrapper
-    from src.models.standard_fusion import Integrated_Mammo_GatedOGCF
-    from src.function.rcml_loss import CausalEvidentialLoss, CausalOGCFLoss
+    from src.models.standard_fusion import DCFModel
+    from src.function.losses import PairedEvidentialLoss, PairedDCFLoss
 
     gmic_config = {"device_type": "gpu", "gpu_number": 0, "crop_shape": (224, 224)}
 
@@ -1551,20 +1551,20 @@ def create_ogcf_causal(config: TrainerConfig, device):
         input_feature_dim=config.vis_dim
     )
 
-    model = Integrated_Mammo_GatedOGCF(
+    model = DCFModel(
         gmic_wrapper=visual_net,
         text_dim=config.txt_dim,
         visual_dim=config.vis_dim,
         freeze_clip=True,
         gate_hidden_dim=128,
-        dropout=config.extra.get("ogcf_dropout", 0.15),
-        initial_beta=config.extra.get("ogcf_beta_init", 0.2),
-        causal_gate_init=config.extra.get("causal_gate_init", 0.2),
-        causal_max_strength=config.extra.get("causal_max_strength", 0.5),
-        causal_logit_max_strength=config.extra.get(
-            "causal_logit_max_strength", 0.0
+        dropout=config.extra.get("dcf_dropout", 0.15),
+        initial_beta=config.extra.get("dcf_beta_init", 0.2),
+        asi_gate_init=config.extra.get("asi_gate_init", 0.2),
+        asi_max_strength=config.extra.get("asi_max_strength", 0.5),
+        asi_logit_max_strength=config.extra.get(
+            "asi_logit_max_strength", 0.0
         ),
-        causal_subspace_rank=config.extra.get("causal_subspace_rank", 8),
+        asi_rank=config.extra.get("asi_rank", 8),
     ).to(device)
 
     if config.gmic_weights and os.path.exists(config.gmic_weights):
@@ -1573,34 +1573,34 @@ def create_ogcf_causal(config: TrainerConfig, device):
         except Exception as e:
             raise RuntimeError("Cannot load the supplied GMIC weights") from e
 
-    lambda_causal = config.extra.get("lambda_causal", 0.5)
-    causal_margin = config.extra.get("causal_margin", 0.05)
+    lambda_asi = config.extra.get("lambda_asi", 0.5)
+    asi_margin = config.extra.get("asi_margin", 0.05)
     map_weight = config.extra.get("map_weight", 5e-5)
-    if config.extra.get("causal_loss_family", "edl") == "ogcf_ce":
-        criterion = CausalOGCFLoss(
-            lambda_causal=lambda_causal,
+    if config.extra.get("asi_loss_family", "edl") == "dcf_ce":
+        criterion = PairedDCFLoss(
+            lambda_asi=lambda_asi,
             probability_margin=config.extra.get("probability_margin", 0.01),
             consistency_weight=config.extra.get("consistency_weight", 0.05),
             factual_weight=config.extra.get("factual_weight", 0.5),
             map_weight=map_weight,
             kappa_entropy=config.extra.get("kappa_entropy", 0.005),
-            causal_start_epoch=config.extra.get("causal_start_epoch", 0),
-            causal_warmup_epochs=config.extra.get("causal_warmup_epochs", 3),
+            asi_start_epoch=config.extra.get("asi_start_epoch", 0),
+            asi_warmup_epochs=config.extra.get("asi_warmup_epochs", 3),
             focal_gamma=config.extra.get("focal_gamma", 0.0),
         ).to(device)
     else:
-        criterion = CausalEvidentialLoss(
+        criterion = PairedEvidentialLoss(
             num_classes=config.num_classes,
-            lambda_causal=lambda_causal,
-            margin=causal_margin,
+            lambda_asi=lambda_asi,
+            margin=asi_margin,
             map_weight=map_weight,
             factual_weight=config.extra.get("factual_weight", 0.25),
-            causal_objective=config.extra.get("causal_objective", "uncertainty"),
+            asi_objective=config.extra.get("asi_objective", "uncertainty"),
             probability_margin=config.extra.get("probability_margin", 0.0),
             uncertainty_weight=config.extra.get("uncertainty_weight", 0.25),
             consistency_weight=config.extra.get("consistency_weight", 0.0),
-            causal_start_epoch=config.extra.get("causal_start_epoch", 0),
-            causal_warmup_epochs=config.extra.get("causal_warmup_epochs", 0),
+            asi_start_epoch=config.extra.get("asi_start_epoch", 0),
+            asi_warmup_epochs=config.extra.get("asi_warmup_epochs", 0),
         ).to(device)
     return model, criterion
 
@@ -1609,7 +1609,7 @@ def create_ogcf_causal(config: TrainerConfig, device):
 def create_attention(config: TrainerConfig, device):
     from src.models.Gmic import GMIC_MultiView_Wrapper
     from src.models.standard_fusion import Integrated_Mammo_Attention
-    from src.function.rcml_loss import IntegratedAttentionLoss
+    from src.function.losses import IntegratedAttentionLoss
 
     gmic_config = {"device_type": "gpu", "gpu_number": 0, "crop_shape": (224, 224)}
 
@@ -1639,7 +1639,7 @@ def create_attention(config: TrainerConfig, device):
 @register_model("baseline")
 def create_baseline(config: TrainerConfig, device):
     from src.models.Gmic import Mammo_Baseline
-    from src.function.rcml_loss import EvidentialVisionLoss
+    from src.function.losses import EvidentialVisionLoss
 
     gmic_config = {
         "device_type": "gpu" if "cuda" in str(device) else "cpu",
@@ -1758,19 +1758,19 @@ def evaluate_model(model, dataloader, device, config: TrainerConfig):
     model.eval()
     all_targets, all_probs = [], []
     all_probs_factual = []
-    is_graph = (config.model_name in ["rcmammo_graph", "ogcf_graph", "rcmammo_causal_graph",
-                                       "ogcf_causal_graph", "rca_graph", "rca_causal_graph"])
-    is_ogcf_graph = (config.model_name == "ogcf_graph")
-    is_causal_graph = (config.model_name == "rcmammo_causal_graph")
-    is_ogcf_causal_graph = (config.model_name == "ogcf_causal_graph")
-    is_ogcf_causal = (config.model_name == "ogcf_causal")
-    is_rca_causal = (config.model_name == "rca_causal")
-    is_rca_causal_graph = (config.model_name == "rca_causal_graph")
-    is_rca_graph = (config.model_name == "rca_graph")
+    uses_tcr = (config.model_name in ["rcml_tcr", "dcf_tcr", "rcml_tcr_asi",
+                                       "clear_mammo", "rca_tcr", "rca_tcr_asi"])
+    is_dcf_tcr = (config.model_name == "dcf_tcr")
+    is_rcml_tcr_asi = (config.model_name == "rcml_tcr_asi")
+    is_clear_mammo = (config.model_name == "clear_mammo")
+    is_dcf_asi = (config.model_name == "dcf_asi")
+    is_rca_asi = (config.model_name == "rca_asi")
+    is_rca_tcr_asi = (config.model_name == "rca_tcr_asi")
+    is_rca_tcr = (config.model_name == "rca_tcr")
 
     with torch.no_grad():
         for batch_data in dataloader:
-            if is_graph:
+            if uses_tcr:
                 imgs, text_inputs, mask, labels, json_list = batch_data
             else:
                 imgs, text_inputs, mask, labels = batch_data
@@ -1780,17 +1780,17 @@ def evaluate_model(model, dataloader, device, config: TrainerConfig):
             text_inputs = ({k: v.to(device) for k, v in text_inputs.items()}
                            if hasattr(text_inputs, "items") else text_inputs)
 
-            if is_ogcf_causal_graph:
-                if config.extra.get("causal_loss_family", "edl") == "ogcf_ce":
+            if is_clear_mammo:
+                if config.extra.get("asi_loss_family", "edl") == "dcf_ce":
                     logits_factual, _, logits_do, _, _ = model(
                         imgs, text_inputs, mask, json_list,
-                        causal_mode=True, return_causal_logits=True,
+                        asi_mode=True, return_asi_logits=True,
                     )
                     probs_factual = torch.softmax(logits_factual, dim=1)
                     probs = torch.softmax(logits_do, dim=1)
                 else:
                     alpha_factual, _, alpha_do, _, _ = model(
-                        imgs, text_inputs, mask, json_list, causal_mode=True
+                        imgs, text_inputs, mask, json_list, asi_mode=True
                     )
                     probs_factual = alpha_factual / torch.sum(
                         alpha_factual, dim=1, keepdim=True
@@ -1798,37 +1798,37 @@ def evaluate_model(model, dataloader, device, config: TrainerConfig):
                     probs = alpha_do / torch.sum(alpha_do, dim=1, keepdim=True)
                 all_probs_factual.extend(probs_factual[:, 1].cpu().numpy())
                 all_probs.extend(probs[:, 1].cpu().numpy())
-            elif is_ogcf_graph:
+            elif is_dcf_tcr:
                 logits, _, _, _ = model(imgs, text_inputs, mask, json_list)
                 probs = torch.softmax(logits, dim=1)
                 all_probs.extend(probs[:, 1].cpu().numpy())
-            elif is_causal_graph:
-                alpha_factual, _, alpha_do, _ = model(imgs, text_inputs, mask, json_list, causal_mode=True)
+            elif is_rcml_tcr_asi:
+                alpha_factual, _, alpha_do, _ = model(imgs, text_inputs, mask, json_list, asi_mode=True)
                 probs = alpha_do / torch.sum(alpha_do, dim=1, keepdim=True)
                 all_probs.extend(probs[:, 1].cpu().numpy())
-            elif is_rca_causal_graph:
-                alpha_factual, _, alpha_do, _ = model(imgs, text_inputs, mask, json_list, causal_mode=True)
+            elif is_rca_tcr_asi:
+                alpha_factual, _, alpha_do, _ = model(imgs, text_inputs, mask, json_list, asi_mode=True)
                 probs = alpha_do / torch.sum(alpha_do, dim=1, keepdim=True)
                 all_probs.extend(probs[:, 1].cpu().numpy())
-            elif is_rca_graph:
+            elif is_rca_tcr:
                 alpha_joint, _, _, _ = model(imgs, text_inputs, mask, json_list)
                 probs = alpha_joint / torch.sum(alpha_joint, dim=1, keepdim=True)
                 all_probs.extend(probs[:, 1].cpu().numpy())
-            elif is_graph:
+            elif uses_tcr:
                 alpha_joint, _, _, _ = model(imgs, text_inputs, mask, json_list)
                 probs = alpha_joint / torch.sum(alpha_joint, dim=1, keepdim=True)
                 all_probs.extend(probs[:, 1].cpu().numpy())
-            elif is_ogcf_causal:
-                if config.extra.get("causal_loss_family", "edl") == "ogcf_ce":
+            elif is_dcf_asi:
+                if config.extra.get("asi_loss_family", "edl") == "dcf_ce":
                     logits_factual, _, logits_do, _ = model(
                         imgs, text_inputs, mask,
-                        causal_mode=True, return_causal_logits=True,
+                        asi_mode=True, return_asi_logits=True,
                     )
                     probs_factual = torch.softmax(logits_factual, dim=1)
                     probs = torch.softmax(logits_do, dim=1)
                 else:
                     alpha_factual, _, alpha_do, _ = model(
-                        imgs, text_inputs, mask, causal_mode=True
+                        imgs, text_inputs, mask, asi_mode=True
                     )
                     probs_factual = alpha_factual / torch.sum(
                         alpha_factual, dim=1, keepdim=True
@@ -1836,19 +1836,19 @@ def evaluate_model(model, dataloader, device, config: TrainerConfig):
                     probs = alpha_do / torch.sum(alpha_do, dim=1, keepdim=True)
                 all_probs_factual.extend(probs_factual[:, 1].cpu().numpy())
                 all_probs.extend(probs[:, 1].cpu().numpy())
-            elif is_rca_causal:
-                alpha_factual, _, alpha_do = model(imgs, text_inputs, mask, causal_mode=True)
+            elif is_rca_asi:
+                alpha_factual, _, alpha_do = model(imgs, text_inputs, mask, asi_mode=True)
                 probs = alpha_do / torch.sum(alpha_do, dim=1, keepdim=True)
                 all_probs.extend(probs[:, 1].cpu().numpy())
-            elif config.model_name in ["rcmammo", "rca"]:
+            elif config.model_name in ["rcml", "rca"]:
                 alpha_joint, _, _ = model(imgs, text_inputs, mask)
                 probs = alpha_joint / torch.sum(alpha_joint, dim=1, keepdim=True)
                 all_probs.extend(probs[:, 1].cpu().numpy())
-            elif config.model_name == "rcmammo_causal":
-                alpha_factual, _, alpha_do = model(imgs, text_inputs, mask, causal_mode=True)
+            elif config.model_name == "rcml_asi":
+                alpha_factual, _, alpha_do = model(imgs, text_inputs, mask, asi_mode=True)
                 probs = alpha_do / torch.sum(alpha_do, dim=1, keepdim=True)
                 all_probs.extend(probs[:, 1].cpu().numpy())
-            elif config.model_name in ["concat", "attention", "ogcf"]:
+            elif config.model_name in ["concat", "attention", "dcf"]:
                 logits, _, _ = model(imgs, text_inputs, mask)
                 probs = torch.softmax(logits, dim=1)
                 all_probs.extend(probs[:, 1].cpu().numpy())
@@ -1915,7 +1915,7 @@ def kfold_train(config: TrainerConfig, n_folds: int = 5):
         train_with_config(fold)
 
 
-def graph_collate_fn(batch):
+def tcr_collate_fn(batch):
     imgs = default_collate([item[0] for item in batch])
     text_inputs = default_collate([item[1] for item in batch])
     mask = default_collate([item[2] for item in batch])
@@ -1928,23 +1928,23 @@ def train_with_config(config: TrainerConfig):
     set_seed(config.seed)
     os.makedirs(config.save_dir, exist_ok=True)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    is_graph = (config.model_name in ["rcmammo_graph", "ogcf_graph", "rcmammo_causal_graph",
-                                       "ogcf_causal_graph", "rca_graph", "rca_causal_graph"])
-    is_ogcf_graph = (config.model_name == "ogcf_graph")
-    is_causal_graph = (config.model_name == "rcmammo_causal_graph")
-    is_ogcf_causal_graph = (config.model_name == "ogcf_causal_graph")
-    is_ogcf_causal = (config.model_name == "ogcf_causal")
-    is_rca_causal = (config.model_name == "rca_causal")
-    is_rca_causal_graph = (config.model_name == "rca_causal_graph")
-    is_rca_graph = (config.model_name == "rca_graph")
+    uses_tcr = (config.model_name in ["rcml_tcr", "dcf_tcr", "rcml_tcr_asi",
+                                       "clear_mammo", "rca_tcr", "rca_tcr_asi"])
+    is_dcf_tcr = (config.model_name == "dcf_tcr")
+    is_rcml_tcr_asi = (config.model_name == "rcml_tcr_asi")
+    is_clear_mammo = (config.model_name == "clear_mammo")
+    is_dcf_asi = (config.model_name == "dcf_asi")
+    is_rca_asi = (config.model_name == "rca_asi")
+    is_rca_tcr_asi = (config.model_name == "rca_tcr_asi")
+    is_rca_tcr = (config.model_name == "rca_tcr")
 
-    collate_fn = graph_collate_fn if is_graph else None
+    collate_fn = tcr_collate_fn if uses_tcr else None
 
     dataset_kwargs = dict(
         csv_path=config.csv_path,
         tokenizer_name=("openai/clip-vit-base-patch32"
                         if config.model_name not in ["baseline", "resnet18"] else None),
-        return_json=is_graph,
+        return_json=uses_tcr,
         load_images=config.model_name != "text_only",
     )
     # Training corruption is sampled online, while validation must remain
@@ -2095,13 +2095,15 @@ def train_with_config(config: TrainerConfig):
                     PROJECT_ROOT, "src", "models", "standard_fusion.py"
                 )
             ),
-            "graph_parser": file_fingerprint(
+            "asi": file_fingerprint(os.path.join(PROJECT_ROOT, "src", "models", "ASI.py")),
+            "dcf": file_fingerprint(os.path.join(PROJECT_ROOT, "src", "models", "DCF.py")),
+            "tcr": file_fingerprint(
                 os.path.join(
                     PROJECT_ROOT, "src", "models", "TCR.py"
                 )
             ),
             "loss": file_fingerprint(
-                os.path.join(PROJECT_ROOT, "src", "function", "rcml_loss.py")
+                os.path.join(PROJECT_ROOT, "src", "function", "losses.py")
             ),
             "dataloader": file_fingerprint(
                 os.path.join(PROJECT_ROOT, "dataloader", "dataloader.py")
@@ -2193,7 +2195,9 @@ def train_with_config(config: TrainerConfig):
         evaluation_state = checkpoint.get(
             "model_state_dict", checkpoint.get("state_dict", checkpoint)
         )
-        load_message = model.load_state_dict(evaluation_state, strict=False)
+        load_message = model.load_state_dict(
+            normalize_checkpoint_keys(evaluation_state), strict=False
+        )
         invalid_missing = [
             name for name in load_message.missing_keys
             if not name.startswith(CLEAR_NEW_MODULE_PREFIXES)
@@ -2437,7 +2441,7 @@ def train_with_config(config: TrainerConfig):
 
     # RCA 冻结策略
     freeze_conflict_epochs = getattr(config, 'freeze_conflict_net_epochs', 0)
-    if config.model_name in ["rca", "rca_graph", "rca_causal", "rca_causal_graph"] and freeze_conflict_epochs > 0:
+    if config.model_name in ["rca", "rca_tcr", "rca_asi", "rca_tcr_asi"] and freeze_conflict_epochs > 0:
         print(f">>> RCA Freeze Strategy: Freezing conflict_net for first {freeze_conflict_epochs} epochs")
         # 冻结 conflict_net
         for name, param in model.fusion_module.conflict_net.named_parameters():
@@ -2459,7 +2463,7 @@ def train_with_config(config: TrainerConfig):
                 frozen_extractor.eval()
         
         # RCA 解冻策略
-        if config.model_name in ["rca", "rca_graph", "rca_causal", "rca_causal_graph"] and epoch == freeze_conflict_epochs:
+        if config.model_name in ["rca", "rca_tcr", "rca_asi", "rca_tcr_asi"] and epoch == freeze_conflict_epochs:
             print(f">>> Unfreezing conflict_net at epoch {epoch + 1}")
             for name, param in model.fusion_module.conflict_net.named_parameters():
                 param.requires_grad = True
@@ -2533,26 +2537,26 @@ def train_with_config(config: TrainerConfig):
 
         epoch_loss = 0
         steps = 0
-        ogcf_loss_components = {"cls": 0, "map": 0, "kappa_sparse": 0, "kappa_ent": 0}
-        causal_loss_components = {
-            "l_edl": 0, "l_factual": 0, "l_causal": 0,
-            "l_consistency": 0, "lambda_causal_effective": 0,
+        dcf_loss_components = {"cls": 0, "map": 0, "kappa_sparse": 0, "kappa_ent": 0}
+        asi_loss_components = {
+            "l_edl": 0, "l_factual": 0, "l_asi": 0,
+            "l_consistency": 0, "lambda_asi_effective": 0,
             "l_map_raw": 0, "l_map_weighted": 0,
         }
-        triple_diagnostics = {
-            "rho": 0, "graph_gate": 0, "graph_conflict": 0,
+        clear_diagnostics = {
+            "rho": 0, "tcr_gate": 0, "tcr_conflict": 0,
             "rectification": 0, "kappa": 0, "intervention_delta": 0,
-            "graph_logit_delta": 0, "causal_logit_delta": 0, "beta": 0,
+            "tcr_logit_delta": 0, "asi_logit_delta": 0, "beta": 0,
             "conflict_projection": 0, "supported_residual": 0,
             "subspace_orthogonality": 0,
         }
-        triple_diagnostic_steps = 0
+        clear_diagnostic_steps = 0
         accumulation_steps = max(1, config.gradient_accumulation_steps)
         accumulated_batches = 0
         optimizer.zero_grad(set_to_none=True)
 
         for batch_idx, batch_data in enumerate(train_loader):
-            if is_graph:
+            if uses_tcr:
                 imgs, text_inputs, mask, labels, json_list = batch_data
             else:
                 imgs, text_inputs, mask, labels = batch_data
@@ -2562,11 +2566,11 @@ def train_with_config(config: TrainerConfig):
             text_inputs = ({k: v.to(device) for k, v in text_inputs.items()}
                            if hasattr(text_inputs, "items") else text_inputs)
 
-            if is_ogcf_causal_graph:
-                if config.extra.get("causal_loss_family", "edl") == "ogcf_ce":
+            if is_clear_mammo:
+                if config.extra.get("asi_loss_family", "edl") == "dcf_ce":
                     logits_factual, saliency_map, logits_do, conflict_scores, kappa = model(
                         imgs, text_inputs, mask, json_list,
-                        causal_mode=True, return_causal_logits=True,
+                        asi_mode=True, return_asi_logits=True,
                     )
                     loss, loss_info = criterion(
                         logits_factual, logits_do, kappa, saliency_map,
@@ -2574,38 +2578,38 @@ def train_with_config(config: TrainerConfig):
                     )
                 else:
                     alpha_factual, saliency_map, alpha_do, conflict_scores, kappa = model(
-                        imgs, text_inputs, mask, json_list, causal_mode=True
+                        imgs, text_inputs, mask, json_list, asi_mode=True
                     )
                     loss, loss_info = criterion(
                         alpha_factual, alpha_do, saliency_map, labels, epoch
                     )
-                graph_aux_weight = float(
-                    config.extra.get("graph_aux_weight", 0.0)
+                tcr_aux_weight = float(
+                    config.extra.get("tcr_aux_weight", 0.0)
                 )
-                if graph_aux_weight > 0.0:
-                    graph_aux_loss = F.cross_entropy(
-                        model.last_graph_aux_logits, labels
+                if tcr_aux_weight > 0.0:
+                    tcr_aux_loss = F.cross_entropy(
+                        model.last_tcr_aux_logits, labels
                     )
-                    loss = loss + graph_aux_weight * graph_aux_loss
-                    loss_info["graph_aux"] = graph_aux_loss.detach().item()
-                causal_loss_components["l_edl"] += loss_info.get("l_edl", 0)
-                causal_loss_components["l_factual"] += loss_info.get("l_factual", 0)
-                causal_loss_components["l_causal"] += loss_info.get("l_causal", 0)
-                causal_loss_components["l_consistency"] += loss_info.get("l_consistency", 0)
-                causal_loss_components["lambda_causal_effective"] += loss_info.get(
-                    "lambda_causal_effective", 0
+                    loss = loss + tcr_aux_weight * tcr_aux_loss
+                    loss_info["tcr_aux"] = tcr_aux_loss.detach().item()
+                asi_loss_components["l_edl"] += loss_info.get("l_edl", 0)
+                asi_loss_components["l_factual"] += loss_info.get("l_factual", 0)
+                asi_loss_components["l_asi"] += loss_info.get("l_asi", 0)
+                asi_loss_components["l_consistency"] += loss_info.get("l_consistency", 0)
+                asi_loss_components["lambda_asi_effective"] += loss_info.get(
+                    "lambda_asi_effective", 0
                 )
-                causal_loss_components["l_map_raw"] += loss_info.get("l_map", 0)
-                causal_loss_components["l_map_weighted"] += loss_info.get("l_map_weighted", 0)
+                asi_loss_components["l_map_raw"] += loss_info.get("l_map", 0)
+                asi_loss_components["l_map_weighted"] += loss_info.get("l_map_weighted", 0)
                 diagnostic_attrs = {
-                    "rho": "last_causal_rho",
-                    "graph_gate": "last_graph_gate",
-                    "graph_conflict": "last_graph_conflict_mean",
+                    "rho": "last_asi_rho",
+                    "tcr_gate": "last_tcr_gate",
+                    "tcr_conflict": "last_tcr_conflict_mean",
                     "rectification": "last_rectification_weight",
                     "kappa": "last_kappa_mean",
                     "intervention_delta": "last_intervention_relative_norm",
-                    "graph_logit_delta": "last_graph_logit_delta",
-                    "causal_logit_delta": "last_causal_logit_delta",
+                    "tcr_logit_delta": "last_tcr_logit_delta",
+                    "asi_logit_delta": "last_asi_logit_delta",
                     "conflict_projection": "last_conflict_projection_fraction",
                     "supported_residual": "last_conflict_supported_fraction",
                     "subspace_orthogonality": "last_conflict_orthogonality_error",
@@ -2613,72 +2617,72 @@ def train_with_config(config: TrainerConfig):
                 for diagnostic_name, attribute_name in diagnostic_attrs.items():
                     value = getattr(model, attribute_name, None)
                     if value is not None:
-                        triple_diagnostics[diagnostic_name] += float(
+                        clear_diagnostics[diagnostic_name] += float(
                             value.detach().mean().item()
                         )
-                triple_diagnostics["beta"] += float(
-                    model.fusion_module.ogcf.beta.detach().clamp(0.0, 1.0).item()
+                clear_diagnostics["beta"] += float(
+                    model.fusion_module.dcf.beta.detach().clamp(0.0, 1.0).item()
                 )
-                triple_diagnostic_steps += 1
-            elif is_ogcf_graph:
+                clear_diagnostic_steps += 1
+            elif is_dcf_tcr:
                 logits, kappa, saliency_map, conflict_scores = model(imgs, text_inputs, mask, json_list)
                 loss, loss_info = criterion(logits, kappa, saliency_map, labels)
-                graph_aux_weight = float(
-                    config.extra.get("graph_aux_weight", 0.0)
+                tcr_aux_weight = float(
+                    config.extra.get("tcr_aux_weight", 0.0)
                 )
-                if graph_aux_weight > 0.0:
-                    graph_aux_loss = F.cross_entropy(
-                        model.last_graph_aux_logits, labels
+                if tcr_aux_weight > 0.0:
+                    tcr_aux_loss = F.cross_entropy(
+                        model.last_tcr_aux_logits, labels
                     )
-                    loss = loss + graph_aux_weight * graph_aux_loss
-                    loss_info["graph_aux"] = graph_aux_loss.detach().item()
-                for key in ogcf_loss_components:
-                    ogcf_loss_components[key] += loss_info.get(f"loss_{key}", 0)
-            elif is_causal_graph:
-                alpha_factual, saliency_map, alpha_do, conflict_scores = model(imgs, text_inputs, mask, json_list, causal_mode=True)
+                    loss = loss + tcr_aux_weight * tcr_aux_loss
+                    loss_info["tcr_aux"] = tcr_aux_loss.detach().item()
+                for key in dcf_loss_components:
+                    dcf_loss_components[key] += loss_info.get(f"loss_{key}", 0)
+            elif is_rcml_tcr_asi:
+                alpha_factual, saliency_map, alpha_do, conflict_scores = model(imgs, text_inputs, mask, json_list, asi_mode=True)
                 loss, loss_info = criterion(alpha_factual, alpha_do, saliency_map, labels, epoch)
-                causal_loss_components["l_edl"] += loss_info.get("l_edl", 0)
-                causal_loss_components["l_causal"] += loss_info.get("l_causal", 0)
-                causal_loss_components["l_map_raw"] += loss_info.get("l_map", 0)
-                causal_loss_components["l_map_weighted"] += loss_info.get("l_map_weighted", 0)
-            elif is_rca_causal_graph:
-                alpha_factual, saliency_map, alpha_do, _ = model(imgs, text_inputs, mask, json_list, causal_mode=True)
+                asi_loss_components["l_edl"] += loss_info.get("l_edl", 0)
+                asi_loss_components["l_asi"] += loss_info.get("l_asi", 0)
+                asi_loss_components["l_map_raw"] += loss_info.get("l_map", 0)
+                asi_loss_components["l_map_weighted"] += loss_info.get("l_map_weighted", 0)
+            elif is_rca_tcr_asi:
+                alpha_factual, saliency_map, alpha_do, _ = model(imgs, text_inputs, mask, json_list, asi_mode=True)
                 loss, loss_info = criterion(alpha_factual, alpha_do, saliency_map, labels, epoch)
-                causal_loss_components["l_edl"] += loss_info.get("l_edl", 0)
-                causal_loss_components["l_causal"] += loss_info.get("l_causal", 0)
-                causal_loss_components["l_map_raw"] += loss_info.get("l_map", 0)
-                causal_loss_components["l_map_weighted"] += loss_info.get("l_map_weighted", 0)
-            elif is_rca_graph:
+                asi_loss_components["l_edl"] += loss_info.get("l_edl", 0)
+                asi_loss_components["l_asi"] += loss_info.get("l_asi", 0)
+                asi_loss_components["l_map_raw"] += loss_info.get("l_map", 0)
+                asi_loss_components["l_map_weighted"] += loss_info.get("l_map_weighted", 0)
+            elif is_rca_tcr:
                 alpha_joint, alpha_list, saliency_map, _ = model(imgs, text_inputs, mask, json_list)
                 loss, _ = criterion(alpha_joint, alpha_list, saliency_map, labels, epoch)
-            elif is_rca_causal:
-                alpha_factual, saliency_map, alpha_do = model(imgs, text_inputs, mask, causal_mode=True)
+            elif is_rca_asi:
+                alpha_factual, saliency_map, alpha_do = model(imgs, text_inputs, mask, asi_mode=True)
                 loss, loss_info = criterion(alpha_factual, alpha_do, saliency_map, labels, epoch)
-                causal_loss_components["l_edl"] += loss_info.get("l_edl", 0)
-                causal_loss_components["l_causal"] += loss_info.get("l_causal", 0)
-                causal_loss_components["l_map_raw"] += loss_info.get("l_map", 0)
-                causal_loss_components["l_map_weighted"] += loss_info.get("l_map_weighted", 0)
-            elif is_graph:
+                asi_loss_components["l_edl"] += loss_info.get("l_edl", 0)
+                asi_loss_components["l_asi"] += loss_info.get("l_asi", 0)
+                asi_loss_components["l_map_raw"] += loss_info.get("l_map", 0)
+                asi_loss_components["l_map_weighted"] += loss_info.get("l_map_weighted", 0)
+            elif uses_tcr:
                 alpha_joint, alpha_list, saliency_map, conflict_scores = model(imgs, text_inputs, mask, json_list)
                 loss, _ = criterion(alpha_joint, alpha_list, saliency_map, labels, epoch)
-            elif config.model_name in ["rcmammo", "rca"]:
+            elif config.model_name in ["rcml", "rca"]:
                 alpha_joint, alpha_list, saliency_map = model(imgs, text_inputs, mask)
                 loss, _ = criterion(alpha_joint, alpha_list, saliency_map, labels, epoch)
-            elif config.model_name == "rcmammo_causal":
-                alpha_factual, saliency_map, alpha_do = model(imgs, text_inputs, mask, causal_mode=True)
+            elif config.model_name == "rcml_asi":
+                alpha_factual, saliency_map, alpha_do = model(imgs, text_inputs, mask, asi_mode=True)
                 loss, loss_info = criterion(alpha_factual, alpha_do, saliency_map, labels, epoch)
-                causal_loss_components["l_edl"] += loss_info.get("l_edl", 0)
-                causal_loss_components["l_causal"] += loss_info.get("l_causal", 0)
-                causal_loss_components["l_map_raw"] += loss_info.get("l_map", 0)
-                causal_loss_components["l_map_weighted"] += loss_info.get("l_map_weighted", 0)
+                asi_loss_components["l_edl"] += loss_info.get("l_edl", 0)
+                asi_loss_components["l_asi"] += loss_info.get("l_asi", 0)
+                asi_loss_components["l_map_raw"] += loss_info.get("l_map", 0)
+                asi_loss_components["l_map_weighted"] += loss_info.get("l_map_weighted", 0)
             elif config.model_name in ["concat", "attention"]:
                 logits, _, saliency_map = model(imgs, text_inputs, mask)
                 loss, _ = criterion(logits, saliency_map, labels)
-            elif is_ogcf_causal:
-                if config.extra.get("causal_loss_family", "edl") == "ogcf_ce":
+            elif is_dcf_asi:
+                if config.extra.get("asi_loss_family", "edl") == "dcf_ce":
                     logits_factual, saliency_map, logits_do, kappa = model(
                         imgs, text_inputs, mask,
-                        causal_mode=True, return_causal_logits=True,
+                        asi_mode=True, return_asi_logits=True,
                     )
                     loss, loss_info = criterion(
                         logits_factual, logits_do, kappa, saliency_map,
@@ -2686,25 +2690,25 @@ def train_with_config(config: TrainerConfig):
                     )
                 else:
                     alpha_factual, saliency_map, alpha_do, kappa = model(
-                        imgs, text_inputs, mask, causal_mode=True
+                        imgs, text_inputs, mask, asi_mode=True
                     )
                     loss, loss_info = criterion(
                         alpha_factual, alpha_do, saliency_map, labels, epoch
                     )
-                causal_loss_components["l_edl"] += loss_info.get("l_edl", 0)
-                causal_loss_components["l_factual"] += loss_info.get("l_factual", 0)
-                causal_loss_components["l_causal"] += loss_info.get("l_causal", 0)
-                causal_loss_components["l_consistency"] += loss_info.get("l_consistency", 0)
-                causal_loss_components["lambda_causal_effective"] += loss_info.get(
-                    "lambda_causal_effective", 0
+                asi_loss_components["l_edl"] += loss_info.get("l_edl", 0)
+                asi_loss_components["l_factual"] += loss_info.get("l_factual", 0)
+                asi_loss_components["l_asi"] += loss_info.get("l_asi", 0)
+                asi_loss_components["l_consistency"] += loss_info.get("l_consistency", 0)
+                asi_loss_components["lambda_asi_effective"] += loss_info.get(
+                    "lambda_asi_effective", 0
                 )
-                causal_loss_components["l_map_raw"] += loss_info.get("l_map", 0)
-                causal_loss_components["l_map_weighted"] += loss_info.get("l_map_weighted", 0)
-            elif config.model_name == "ogcf":
+                asi_loss_components["l_map_raw"] += loss_info.get("l_map", 0)
+                asi_loss_components["l_map_weighted"] += loss_info.get("l_map_weighted", 0)
+            elif config.model_name == "dcf":
                 logits, kappa, saliency_map = model(imgs, text_inputs, mask)
                 loss, loss_info = criterion(logits, kappa, saliency_map, labels)
-                for key in ogcf_loss_components:
-                    ogcf_loss_components[key] += loss_info.get(f"loss_{key}", 0)
+                for key in dcf_loss_components:
+                    dcf_loss_components[key] += loss_info.get(f"loss_{key}", 0)
             elif config.model_name == "baseline":
                 logits, saliency_map = model(imgs, mask)
                 loss, _ = criterion(logits, saliency_map, labels, epoch)
@@ -2768,47 +2772,47 @@ def train_with_config(config: TrainerConfig):
         val_auc = val_metrics["auc"] if val_metrics is not None else None
         val_ap = val_metrics["ap"] if val_metrics is not None else None
 
-        if config.model_name in ["ogcf", "ogcf_graph"]:
-            avg_cls = ogcf_loss_components["cls"] / steps if steps > 0 else 0
-            avg_map = ogcf_loss_components["map"] / steps if steps > 0 else 0
-            avg_ksp = ogcf_loss_components["kappa_sparse"] / steps if steps > 0 else 0
-            avg_kent = ogcf_loss_components["kappa_ent"] / steps if steps > 0 else 0
+        if config.model_name in ["dcf", "dcf_tcr"]:
+            avg_cls = dcf_loss_components["cls"] / steps if steps > 0 else 0
+            avg_map = dcf_loss_components["map"] / steps if steps > 0 else 0
+            avg_ksp = dcf_loss_components["kappa_sparse"] / steps if steps > 0 else 0
+            avg_kent = dcf_loss_components["kappa_ent"] / steps if steps > 0 else 0
             log_msg = (f"Epoch [{epoch + 1}/{config.epochs}] Loss: {avg_loss:.4f} "
                        f"(cls:{avg_cls:.4f} map:{avg_map:.4f} k_sp:{avg_ksp:.4f} k_ent:{avg_kent:.4f})")
             if val_metrics is not None:
                 log_msg += (
                     f" | Val AUC: {val_auc:.4f} | Val AP: {val_ap:.4f}"
                 )
-            if config.model_name == "ogcf_graph":
-                graph_gate = getattr(model, "last_graph_gate", None)
-                graph_conflict = getattr(model, "last_graph_conflict_mean", None)
-                graph_logit = getattr(model, "last_graph_logit_delta", None)
-                if graph_gate is not None:
+            if config.model_name == "dcf_tcr":
+                tcr_gate = getattr(model, "last_tcr_gate", None)
+                tcr_conflict = getattr(model, "last_tcr_conflict_mean", None)
+                tcr_logit = getattr(model, "last_tcr_logit_delta", None)
+                if tcr_gate is not None:
                     log_msg += (
-                        f" | Graph{'Val' if val_metrics is not None else 'Train'}Diag "
-                        f"gate:{float(graph_gate.float().mean().item()):.3f} "
-                        f"conf:{float(graph_conflict.float().mean().item()):.3f} "
-                        f"g_logit:{float(graph_logit.float().mean().item()):.3f}"
+                        f" | TCR{'Val' if val_metrics is not None else 'Train'}Diag "
+                        f"gate:{float(tcr_gate.float().mean().item()):.3f} "
+                        f"conf:{float(tcr_conflict.float().mean().item()):.3f} "
+                        f"tcr_logit:{float(tcr_logit.float().mean().item()):.3f}"
                     )
-        elif config.model_name in ["rcmammo_causal", "rcmammo_causal_graph",
-                                     "ogcf_causal", "ogcf_causal_graph",
-                                     "rca_causal", "rca_causal_graph"]:
-            avg_edl = causal_loss_components["l_edl"] / steps if steps > 0 else 0
-            avg_factual = causal_loss_components["l_factual"] / steps if steps > 0 else 0
-            avg_causal = causal_loss_components["l_causal"] / steps if steps > 0 else 0
-            avg_consistency = causal_loss_components["l_consistency"] / steps if steps > 0 else 0
-            avg_causal_weight = causal_loss_components["lambda_causal_effective"] / steps if steps > 0 else 0
-            avg_map_raw = causal_loss_components["l_map_raw"] / steps if steps > 0 else 0
-            avg_map_w = causal_loss_components["l_map_weighted"] / steps if steps > 0 else 0
-            causal_loss_label = (
-                "CLS" if config.extra.get("causal_loss_family", "edl") == "ogcf_ce"
+        elif config.model_name in ["rcml_asi", "rcml_tcr_asi",
+                                     "dcf_asi", "clear_mammo",
+                                     "rca_asi", "rca_tcr_asi"]:
+            avg_edl = asi_loss_components["l_edl"] / steps if steps > 0 else 0
+            avg_factual = asi_loss_components["l_factual"] / steps if steps > 0 else 0
+            avg_asi = asi_loss_components["l_asi"] / steps if steps > 0 else 0
+            avg_consistency = asi_loss_components["l_consistency"] / steps if steps > 0 else 0
+            avg_asi_weight = asi_loss_components["lambda_asi_effective"] / steps if steps > 0 else 0
+            avg_map_raw = asi_loss_components["l_map_raw"] / steps if steps > 0 else 0
+            avg_map_w = asi_loss_components["l_map_weighted"] / steps if steps > 0 else 0
+            asi_loss_label = (
+                "CLS" if config.extra.get("asi_loss_family", "edl") == "dcf_ce"
                 else "EDL"
             )
             log_msg = (f"Epoch [{epoch + 1}/{config.epochs}] Loss: {avg_loss:.4f} "
-                       f"({causal_loss_label}_do:{avg_edl:.4f} "
-                       f"{causal_loss_label}_f:{avg_factual:.4f} "
-                       f"causal:{avg_causal:.4f} cons:{avg_consistency:.4f} "
-                       f"lambda:{avg_causal_weight:.3f} "
+                       f"({asi_loss_label}_do:{avg_edl:.4f} "
+                       f"{asi_loss_label}_f:{avg_factual:.4f} "
+                       f"ASI:{avg_asi:.4f} cons:{avg_consistency:.4f} "
+                       f"lambda:{avg_asi_weight:.3f} "
                        f"map_w:{avg_map_w:.4f} map_raw:{avg_map_raw:.1f})")
             if val_metrics is not None:
                 log_msg += (
@@ -2819,34 +2823,34 @@ def train_with_config(config: TrainerConfig):
                     f" | Val Factual AUC: {val_metrics['factual_auc']:.4f}"
                     f" | Val Factual AP: {val_metrics['factual_ap']:.4f}"
                 )
-            if is_ogcf_causal:
-                rho = getattr(model, "last_causal_rho", None)
+            if is_dcf_asi:
+                rho = getattr(model, "last_asi_rho", None)
                 intervention_delta = getattr(
                     model, "last_intervention_relative_norm", None
                 )
-                causal_logit = getattr(model, "last_causal_logit_delta", None)
+                asi_logit = getattr(model, "last_asi_logit_delta", None)
                 if rho is not None:
                     log_msg += (
-                        f" | Causal{'Val' if val_metrics is not None else 'Train'}Diag "
+                        f" | ASI{'Val' if val_metrics is not None else 'Train'}Diag "
                         f"rho:{float(rho.float().mean().item()):.3f} "
                         f"delta:{float(intervention_delta.float().mean().item()):.3f} "
-                        f"c_logit:{float(causal_logit.float().mean().item()):.3f}"
+                        f"asi_logit:{float(asi_logit.float().mean().item()):.3f}"
                     )
-            if is_ogcf_causal_graph and triple_diagnostic_steps > 0:
+            if is_clear_mammo and clear_diagnostic_steps > 0:
                 diagnostics = {
-                    key: value / triple_diagnostic_steps
-                    for key, value in triple_diagnostics.items()
+                    key: value / clear_diagnostic_steps
+                    for key, value in clear_diagnostics.items()
                 }
                 log_msg += (
-                    " | TripleDiag "
+                    " | CLEAR-Mammo "
                     f"rho:{diagnostics['rho']:.3f} "
-                    f"g_gate:{diagnostics['graph_gate']:.3f} "
-                    f"g_conf:{diagnostics['graph_conflict']:.3f} "
+                    f"tcr_gate:{diagnostics['tcr_gate']:.3f} "
+                    f"tcr_conf:{diagnostics['tcr_conflict']:.3f} "
                     f"rect:{diagnostics['rectification']:.3f} "
                     f"kappa:{diagnostics['kappa']:.3f} "
                     f"delta:{diagnostics['intervention_delta']:.3f} "
-                    f"g_logit:{diagnostics['graph_logit_delta']:.3f} "
-                    f"c_logit:{diagnostics['causal_logit_delta']:.3f} "
+                    f"tcr_logit:{diagnostics['tcr_logit_delta']:.3f} "
+                    f"asi_logit:{diagnostics['asi_logit_delta']:.3f} "
                     f"conf_proj:{diagnostics['conflict_projection']:.3f} "
                     f"support:{diagnostics['supported_residual']:.3f} "
                     f"orth_err:{diagnostics['subspace_orthogonality']:.2e} "
@@ -2955,11 +2959,11 @@ def train_with_config(config: TrainerConfig):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Unified Training Script")
-    parser.add_argument("--config", type=str, default="ogcf_causal_graph_inbreast",
+    parser = argparse.ArgumentParser(description="CLEAR-Mammo training and ablation studies")
+    parser.add_argument("--config", type=str, default="clear_mammo_inbreast",
                         help=f"Preset config name. Available: {list(PRESET_CONFIGS.keys())}")
-    parser.add_argument("--model", type=str, default=None, help="Override model name")
-    parser.add_argument("--dataset", type=str, default=None, help="Override dataset (inbreast/cdd)")
+    parser.add_argument("--model", choices=sorted(MODEL_REGISTRY), default=None, help="Override model name")
+    parser.add_argument("--dataset", type=str, default=None, help="Override dataset (inbreast/vindr/cdd)")
     parser.add_argument("--csv_path", type=str, default=None, help="Override CSV path")
     parser.add_argument("--save_dir", type=str, default=None, help="Override save directory")
     parser.add_argument("--epochs", type=int, default=None, help="Override epochs")
@@ -2978,7 +2982,7 @@ if __name__ == "__main__":
     parser.add_argument("--warmstart_lr_ratio", type=float, default=None,
                         help="LR multiplier for parameters loaded from warm-start checkpoint")
     parser.add_argument("--warmstart_scope",
-                        choices=["shared", "graph", "causal", "all"],
+                        choices=["shared", "tcr", "asi", "all"],
                         default=None,
                         help="Select compatible components to load from a CLEAR checkpoint")
     parser.add_argument("--seed", type=int, default=None, help="Random seed")
@@ -3002,38 +3006,38 @@ if __name__ == "__main__":
                         help="Override gradient accumulation steps")
     parser.add_argument("--early_stopping_patience", type=int, default=None,
                         help="Override early stopping patience")
-    parser.add_argument("--lambda_causal", type=float, default=None)
-    parser.add_argument("--causal_loss_family", choices=["edl", "ogcf_ce"],
+    parser.add_argument("--lambda_asi", type=float, default=None)
+    parser.add_argument("--asi_loss_family", choices=["edl", "dcf_ce"],
                         default=None)
-    parser.add_argument("--causal_objective", choices=["uncertainty", "label_aware"],
+    parser.add_argument("--asi_objective", choices=["uncertainty", "label_aware"],
                         default=None)
     parser.add_argument("--probability_margin", type=float, default=None)
     parser.add_argument("--consistency_weight", type=float, default=None)
-    parser.add_argument("--causal_start_epoch", type=int, default=None)
-    parser.add_argument("--causal_warmup_epochs", type=int, default=None)
+    parser.add_argument("--asi_start_epoch", type=int, default=None)
+    parser.add_argument("--asi_warmup_epochs", type=int, default=None)
     parser.add_argument("--factual_weight", type=float, default=None)
     parser.add_argument("--report_corruption_prob", type=float, default=None)
     parser.add_argument("--report_corruption_max_changes", type=int, default=None)
     parser.add_argument("--gat_dropout", type=float, default=None)
-    parser.add_argument("--graph_gate_init", type=float, default=None)
-    parser.add_argument("--graph_max_strength", type=float, default=None)
+    parser.add_argument("--tcr_gate_init", type=float, default=None)
+    parser.add_argument("--tcr_max_strength", type=float, default=None)
     parser.add_argument(
-        "--graph_logit_max_strength", type=float, default=None,
-        help="Deprecated compatibility option; graph logits cannot bypass OGCF",
+        "--tcr_logit_max_strength", type=float, default=None,
+        help="Deprecated option. TCR logits cannot bypass DCF",
     )
-    parser.add_argument("--graph_aux_weight", type=float, default=None,
-                        help="Training-only CE weight for the Graph auxiliary classifier")
-    parser.add_argument("--causal_gate_init", type=float, default=None)
-    parser.add_argument("--causal_max_strength", type=float, default=None)
+    parser.add_argument("--tcr_aux_weight", type=float, default=None,
+                        help="Training-only CE weight for the TCR auxiliary classifier")
+    parser.add_argument("--asi_gate_init", type=float, default=None)
+    parser.add_argument("--asi_max_strength", type=float, default=None)
     parser.add_argument(
-        "--causal_logit_max_strength", type=float, default=None,
-        help="Deprecated compatibility option; direct causal logit residuals are disabled",
+        "--asi_logit_max_strength", type=float, default=None,
+        help="Deprecated option. Direct ASI logit residuals are disabled",
     )
-    parser.add_argument("--causal_subspace_rank", type=int, default=None)
+    parser.add_argument("--asi_rank", type=int, default=None)
     parser.add_argument("--map_weight", type=float, default=None)
     parser.add_argument("--kappa_entropy", type=float, default=None)
-    parser.add_argument("--ogcf_dropout", type=float, default=None)
-    parser.add_argument("--ogcf_beta_init", type=float, default=None)
+    parser.add_argument("--dcf_dropout", type=float, default=None)
+    parser.add_argument("--dcf_beta_init", type=float, default=None)
     parser.add_argument("--backbone_lr_ratio", type=float, default=None)
     parser.add_argument("--warmup_epochs", type=int, default=None)
     parser.add_argument("--new_module_lr", type=float, default=None)
@@ -3063,7 +3067,7 @@ if __name__ == "__main__":
         os.environ["CLEAR_MAMMO_CLIP_PATH"] = clip_path
 
     if args.config in PRESET_CONFIGS:
-        config = PRESET_CONFIGS[args.config]
+        config = copy.deepcopy(PRESET_CONFIGS[args.config])
     else:
         parser.error(f"Unknown config: {args.config}")
 
@@ -3125,29 +3129,29 @@ if __name__ == "__main__":
             parser.error("--early_stopping_patience must be >= 1")
         config.extra["early_stopping_patience"] = args.early_stopping_patience
     extra_overrides = {
-        "lambda_causal": args.lambda_causal,
-        "causal_loss_family": args.causal_loss_family,
-        "causal_objective": args.causal_objective,
+        "lambda_asi": args.lambda_asi,
+        "asi_loss_family": args.asi_loss_family,
+        "asi_objective": args.asi_objective,
         "probability_margin": args.probability_margin,
         "consistency_weight": args.consistency_weight,
-        "causal_start_epoch": args.causal_start_epoch,
-        "causal_warmup_epochs": args.causal_warmup_epochs,
+        "asi_start_epoch": args.asi_start_epoch,
+        "asi_warmup_epochs": args.asi_warmup_epochs,
         "factual_weight": args.factual_weight,
         "report_corruption_prob": args.report_corruption_prob,
         "report_corruption_max_changes": args.report_corruption_max_changes,
         "gat_dropout": args.gat_dropout,
-        "graph_gate_init": args.graph_gate_init,
-        "graph_max_strength": args.graph_max_strength,
-        "graph_logit_max_strength": args.graph_logit_max_strength,
-        "graph_aux_weight": args.graph_aux_weight,
-        "causal_gate_init": args.causal_gate_init,
-        "causal_max_strength": args.causal_max_strength,
-        "causal_logit_max_strength": args.causal_logit_max_strength,
-        "causal_subspace_rank": args.causal_subspace_rank,
+        "tcr_gate_init": args.tcr_gate_init,
+        "tcr_max_strength": args.tcr_max_strength,
+        "tcr_logit_max_strength": args.tcr_logit_max_strength,
+        "tcr_aux_weight": args.tcr_aux_weight,
+        "asi_gate_init": args.asi_gate_init,
+        "asi_max_strength": args.asi_max_strength,
+        "asi_logit_max_strength": args.asi_logit_max_strength,
+        "asi_rank": args.asi_rank,
         "map_weight": args.map_weight,
         "kappa_entropy": args.kappa_entropy,
-        "ogcf_dropout": args.ogcf_dropout,
-        "ogcf_beta_init": args.ogcf_beta_init,
+        "dcf_dropout": args.dcf_dropout,
+        "dcf_beta_init": args.dcf_beta_init,
         "backbone_lr_ratio": args.backbone_lr_ratio,
         "warmup_epochs": args.warmup_epochs,
         "new_module_lr": args.new_module_lr,
@@ -3170,36 +3174,36 @@ if __name__ == "__main__":
         parser.error("--report_corruption_prob must be within [0, 1]")
     if args.report_corruption_max_changes is not None and args.report_corruption_max_changes < 1:
         parser.error("--report_corruption_max_changes must be >= 1")
-    if args.causal_start_epoch is not None and args.causal_start_epoch < 0:
-        parser.error("--causal_start_epoch must be >= 0")
-    if args.causal_warmup_epochs is not None and args.causal_warmup_epochs < 0:
-        parser.error("--causal_warmup_epochs must be >= 0")
+    if args.asi_start_epoch is not None and args.asi_start_epoch < 0:
+        parser.error("--asi_start_epoch must be >= 0")
+    if args.asi_warmup_epochs is not None and args.asi_warmup_epochs < 0:
+        parser.error("--asi_warmup_epochs must be >= 0")
     if args.gat_dropout is not None and not 0.0 <= args.gat_dropout < 1.0:
         parser.error("--gat_dropout must be within [0, 1)")
-    if args.graph_gate_init is not None and not 0.0 < args.graph_gate_init < 1.0:
-        parser.error("--graph_gate_init must be within (0, 1)")
-    if args.graph_max_strength is not None and not 0.0 < args.graph_max_strength <= 1.0:
-        parser.error("--graph_max_strength must be within (0, 1]")
-    if args.graph_logit_max_strength is not None and args.graph_logit_max_strength < 0:
-        parser.error("--graph_logit_max_strength must be non-negative")
-    if args.graph_aux_weight is not None and args.graph_aux_weight < 0:
-        parser.error("--graph_aux_weight cannot be negative")
-    if args.causal_gate_init is not None and not 0.0 < args.causal_gate_init < 1.0:
-        parser.error("--causal_gate_init must be within (0, 1)")
-    if args.causal_max_strength is not None and not 0.0 < args.causal_max_strength <= 1.0:
-        parser.error("--causal_max_strength must be within (0, 1]")
-    if args.causal_logit_max_strength is not None and args.causal_logit_max_strength < 0:
-        parser.error("--causal_logit_max_strength must be non-negative")
-    if args.causal_subspace_rank is not None and args.causal_subspace_rank < 1:
-        parser.error("--causal_subspace_rank must be at least 1")
+    if args.tcr_gate_init is not None and not 0.0 < args.tcr_gate_init < 1.0:
+        parser.error("--tcr_gate_init must be within (0, 1)")
+    if args.tcr_max_strength is not None and not 0.0 < args.tcr_max_strength <= 1.0:
+        parser.error("--tcr_max_strength must be within (0, 1]")
+    if args.tcr_logit_max_strength is not None and args.tcr_logit_max_strength < 0:
+        parser.error("--tcr_logit_max_strength must be non-negative")
+    if args.tcr_aux_weight is not None and args.tcr_aux_weight < 0:
+        parser.error("--tcr_aux_weight cannot be negative")
+    if args.asi_gate_init is not None and not 0.0 < args.asi_gate_init < 1.0:
+        parser.error("--asi_gate_init must be within (0, 1)")
+    if args.asi_max_strength is not None and not 0.0 < args.asi_max_strength <= 1.0:
+        parser.error("--asi_max_strength must be within (0, 1]")
+    if args.asi_logit_max_strength is not None and args.asi_logit_max_strength < 0:
+        parser.error("--asi_logit_max_strength must be non-negative")
+    if args.asi_rank is not None and args.asi_rank < 1:
+        parser.error("--asi_rank must be at least 1")
     if args.map_weight is not None and args.map_weight < 0:
         parser.error("--map_weight must be non-negative")
     if args.kappa_entropy is not None and args.kappa_entropy < 0:
         parser.error("--kappa_entropy must be non-negative")
-    if args.ogcf_dropout is not None and not 0.0 <= args.ogcf_dropout < 1.0:
-        parser.error("--ogcf_dropout must be within [0, 1)")
-    if args.ogcf_beta_init is not None and not 0.0 <= args.ogcf_beta_init <= 1.0:
-        parser.error("--ogcf_beta_init must be within [0, 1]")
+    if args.dcf_dropout is not None and not 0.0 <= args.dcf_dropout < 1.0:
+        parser.error("--dcf_dropout must be within [0, 1)")
+    if args.dcf_beta_init is not None and not 0.0 <= args.dcf_beta_init <= 1.0:
+        parser.error("--dcf_beta_init must be within [0, 1]")
     if args.backbone_lr_ratio is not None and args.backbone_lr_ratio <= 0:
         parser.error("--backbone_lr_ratio must be positive")
     if args.warmup_epochs is not None and args.warmup_epochs < 1:

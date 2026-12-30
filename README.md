@@ -20,7 +20,7 @@ Each examination supplies four mammograms and one structured report. A visual en
 | **ASI** · Adaptive Subspace Intervention | Projects the remaining disagreement between text tokens and image features onto a learned low-rank subspace. A patient-specific gate controls how much to remove. | [ASI.py](src/models/ASI.py) |
 | **DCF** · Decoupled Conflict Fusion | Retrieves report context for each visual patch. It preserves the component parallel to the visual feature and attenuates the orthogonal component according to the estimated conflict. | [DCF.py](src/models/DCF.py) |
 
-[The main model](src/models/CLEAR_Mammo.py) connects the three stages. During training, the same [fusion classifier](src/models/standard_fusion.py) processes the report features before and after ASI. The [paired evidential loss](src/function/rcml_loss.py) supervises both predictions. At inference, the model uses the post-intervention prediction.
+[The main model](src/models/CLEAR_Mammo.py) connects the three stages. During training, the same [fusion classifier](src/models/standard_fusion.py) processes the report features before and after ASI. The [paired evidential loss](src/function/losses.py) supervises both predictions. At inference, the model uses the post-intervention prediction.
 
 ### Results reported in the manuscript
 
@@ -102,18 +102,37 @@ Obtain each dataset under its own access terms. Keep images, reports, patient id
 
 ## Training
 
+### Model names and training presets
+
+The full model is `CLEARMammo` in [CLEAR_Mammo.py](src/models/CLEAR_Mammo.py). Its three building blocks are [TCR](src/models/TCR.py), [ASI](src/models/ASI.py) and [DCF](src/models/DCF.py). Use the following names with `--config`.
+
+| Method in the paper | INBreast | VinDr-Mammo |
+| --- | --- | --- |
+| **CLEAR-Mammo** (TCR + ASI + DCF) | `clear_mammo_inbreast` | `clear_mammo_vindr` |
+| DCF | `dcf_inbreast` | `dcf_vindr` |
+| DCF + TCR | `dcf_tcr_inbreast` | `dcf_tcr_vindr` |
+| DCF + ASI | `dcf_asi_inbreast` | `dcf_asi_vindr` |
+
+The trainer sets `asi_mode=True` for CLEAR-Mammo. If you call `CLEARMammo.forward` directly, pass `asi_mode=True` to run all three stages. The default `False` runs the DCF + TCR ablation.
+
+The RCML and RCA baselines use the same module suffixes. For example, `rcml_tcr_asi_inbreast` selects RCML + TCR + ASI. Run `python -m src.train_files.train_unified --help` for the full list.
+
+**Updating existing runs.** Use the current preset names in scripts. Module options include `--tcr_gate_init`, `--asi_rank` and `--dcf_dropout`. The trainer translates parameter names from earlier full checkpoints for evaluation and warm starts. For direct PyTorch loading, apply [`normalize_checkpoint_keys`](src/utilities/checkpoint_names.py) to the model state dictionary before calling `model.load_state_dict`.
+
+### Train CLEAR-Mammo
+
 Choose the command for your dataset. Both presets enable TCR, ASI and DCF. The [trainer](src/train_files/train_unified.py) reads the patient assignments from the CSV with `--split_mode csv`. For comparisons across methods, reuse the same CSV and use a separate output directory for each run.
 
 **INBreast**
 
 ```bash
-python -m src.train_files.train_unified --config ogcf_causal_graph_inbreast --csv_path private/inbreast.csv --save_dir runs/inbreast --split_mode csv --epochs 50 --early_stopping_patience 5 --num_workers 0
+python -m src.train_files.train_unified --config clear_mammo_inbreast --csv_path private/inbreast.csv --save_dir runs/inbreast --split_mode csv --epochs 50 --early_stopping_patience 5 --num_workers 0
 ```
 
 **VinDr-Mammo**
 
 ```bash
-python -m src.train_files.train_unified --config ogcf_causal_graph_vindr --csv_path private/vindr.csv --save_dir runs/vindr --split_mode csv --epochs 50 --early_stopping_patience 5 --num_workers 0
+python -m src.train_files.train_unified --config clear_mammo_vindr --csv_path private/vindr.csv --save_dir runs/vindr --split_mode csv --epochs 50 --early_stopping_patience 5 --num_workers 0
 ```
 
 **Report perturbation.** Both presets perturb a training report with probability 0.2, changing up to two eligible fields. The text and graph branches receive the same modified report. Validation and test reports remain unchanged. Use `--report_corruption_prob 0` to disable this augmentation.
@@ -134,7 +153,7 @@ The commands above write results to `runs/inbreast/` and `runs/vindr/`, respecti
 To evaluate a saved model without updating its parameters, pair the checkpoint with the same input CSV used for training, preserving its row order and split assignments. The following command writes `evaluation_metrics.json` and prediction files to a separate directory.
 
 ```bash
-python -m src.train_files.train_unified --config ogcf_causal_graph_inbreast --csv_path private/inbreast.csv --split_mode csv --evaluation_checkpoint runs/inbreast/best_model.pth --save_dir runs/eval/inbreast --num_workers 0
+python -m src.train_files.train_unified --config clear_mammo_inbreast --csv_path private/inbreast.csv --split_mode csv --evaluation_checkpoint runs/inbreast/best_model.pth --save_dir runs/eval/inbreast --num_workers 0
 ```
 
 In the prediction CSVs, `probability` is the post-intervention probability of class 1. When present, `factual_probability` is the corresponding probability before ASI.

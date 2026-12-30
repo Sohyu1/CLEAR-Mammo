@@ -7,9 +7,9 @@ from typing import List
 from transformers import CLIPTextModel, CLIPTokenizer
 from src.models.Gmic import GMIC_MultiView_Wrapper
 from src.models.RCML import EvidenceCollector
-from src.models.ASI import LearnedConflictSubspace
+from src.models.ASI import ASI
 from src.models.TextProcess import PatientTextEncoder
-from src.models.TCR import GraphBuilder, GraphRectificationModule
+from src.models.TCR import GraphBuilder, TCR
 from src.utilities.offline_assets import resolve_clip_path
 
 
@@ -49,9 +49,9 @@ class CLIPTextBranch(nn.Module):
 # ============================================================================
 # 2. 整合模型 (GMIC + CLIP + RCML)
 # ============================================================================
-class Integrated_Mammo_RCML(nn.Module):
+class EvidenceModel(nn.Module):
     def __init__(self, gmic_wrapper, rcml_module, text_dim=512, visual_dim=256,
-                 freeze_clip=True, causal_subspace_rank=8):
+                 freeze_clip=True, asi_rank=8):
         super().__init__()
         self.visual_backbone = gmic_wrapper  # 你的 GMIC_MultiView_Wrapper
 
@@ -69,28 +69,28 @@ class Integrated_Mammo_RCML(nn.Module):
         # 投影到共享空间 D_shared，用于计算视觉-文本冲突方向 f_conflict
         # ============================================================
         self.shared_dim = 128  # 共享空间的维度，小于 vis_dim 和 txt_dim 以避免过拟合
-        self.causal_proj_v = nn.Sequential(
+        self.asi_proj_v = nn.Sequential(
             nn.Linear(visual_dim, self.shared_dim),
             nn.LayerNorm(self.shared_dim),
             nn.Tanh()
         )
-        self.causal_proj_t = nn.Sequential(
+        self.asi_proj_t = nn.Sequential(
             nn.Linear(text_dim, self.shared_dim),
             nn.LayerNorm(self.shared_dim),
             nn.Tanh()
         )
         # 将正交投影后的共享空间特征映射回原始文本特征空间
-        self.causal_proj_t_back = nn.Sequential(
+        self.asi_proj_t_back = nn.Sequential(
             nn.Linear(self.shared_dim, text_dim),
             nn.LayerNorm(text_dim)
         )
         subspace_rank = min(
-            max(1, int(causal_subspace_rank)), self.shared_dim - 1
+            max(1, int(asi_rank)), self.shared_dim - 1
         )
-        self.causal_subspace = LearnedConflictSubspace(
+        self.asi = ASI(
             self.shared_dim, rank=subspace_rank
         )
-        self.causal_strength_gate = nn.Sequential(
+        self.asi_strength_gate = nn.Sequential(
             nn.Linear(self.shared_dim * 3, self.shared_dim),
             nn.LayerNorm(self.shared_dim),
             nn.Tanh(),
@@ -98,21 +98,21 @@ class Integrated_Mammo_RCML(nn.Module):
             nn.Sigmoid()
         )
 
-    def forward(self, imgs, text_inputs, view_mask, causal_mode=False):
+    def forward(self, imgs, text_inputs, view_mask, asi_mode=False):
         """
         Args:
             imgs: 图像输入
             text_inputs: 文本输入 dict {input_ids, attention_mask}
             view_mask: 视角 mask
-            causal_mode: 是否启用因果干预模式 (Counterfactual Intervention)
+            asi_mode: 是否启用因果干预模式 (Counterfactual Intervention)
 
         返回:
-            当 causal_mode=False (原始模式):
+            当 asi_mode=False (原始模式):
                 1. alpha_joint: 融合后的 Dirichlet 参数 [B, K]
                 2. alpha_list: [alpha_v, alpha_t]
                 3. saliency_map
 
-            当 causal_mode=True (因果干预模式):
+            当 asi_mode=True (因果干预模式):
                 1. alpha_factual: 事实状态的融合 Dirichlet 参数 [B, K]
                    (原始文本特征 G_factual + 视觉特征 → EDL → α_factual)
                 2. saliency_map
@@ -132,7 +132,7 @@ class Integrated_Mammo_RCML(nn.Module):
             view_mask
         )  # [B, text_dim]
 
-        if not causal_mode:
+        if not asi_mode:
             # ===================== 原始模式 (无因果干预) =====================
             X = [visual_feat, text_feat]
             fusion_output = self.fusion_module(X)
@@ -148,7 +148,7 @@ class Integrated_Mammo_RCML(nn.Module):
             return alpha_joint, [alpha_v, alpha_t], saliency_map
 
         # ===================== 因果干预模式 =====================
-        # 确保 text_feat 与 causal_proj_t 在同一设备 (CLIP冻结时可能在CPU)
+        # 确保 text_feat 与 asi_proj_t 在同一设备 (CLIP冻结时可能在CPU)
         if text_feat.device != visual_feat.device:
             text_feat = text_feat.to(visual_feat.device)
 
@@ -156,8 +156,8 @@ class Integrated_Mammo_RCML(nn.Module):
         # Step 1: 将视觉特征和文本特征映射到共享空间
         #         v_shared: [B, D_shared], t_shared: [B, D_shared]
         # ------------------------------------------------------------------
-        v_shared = self.causal_proj_v(visual_feat)   # [B, D_shared]
-        t_shared = self.causal_proj_t(text_feat)     # [B, D_shared]
+        v_shared = self.asi_proj_v(visual_feat)   # [B, D_shared]
+        t_shared = self.asi_proj_t(text_feat)     # [B, D_shared]
 
         # ------------------------------------------------------------------
         # Step 2: 计算视觉-文本冲突方向 f_conflict
@@ -177,12 +177,12 @@ class Integrated_Mammo_RCML(nn.Module):
         # ------------------------------------------------------------------
         eps = 1e-8  # 防止除零
 
-        rho = self.causal_strength_gate(
+        rho = self.asi_strength_gate(
             torch.cat([v_shared, t_shared, torch.abs(v_shared - t_shared)], dim=1)
         )
         # Q is learned across the dataset and is independent of this sample's
         # residual. This avoids Proj_{t-v}(t-v) = t-v.
-        t_do_shared = self.causal_subspace.intervene(
+        t_do_shared = self.asi.intervene(
             t_shared, v_shared, rho
         )
 
@@ -192,8 +192,8 @@ class Integrated_Mammo_RCML(nn.Module):
         # Step 4: 将净化后的共享空间特征映射回原始文本特征空间
         #         text_feat_do (G_do): [B, text_dim]
         # ------------------------------------------------------------------
-        reconstructed_base = self.causal_proj_t_back(t_shared)
-        reconstructed_do = self.causal_proj_t_back(t_do_shared)
+        reconstructed_base = self.asi_proj_t_back(t_shared)
+        reconstructed_do = self.asi_proj_t_back(t_do_shared)
         text_feat_do = text_feat + (reconstructed_do - reconstructed_base)
 
         # ------------------------------------------------------------------
@@ -291,30 +291,23 @@ class Integrated_Mammo_RCML(nn.Module):
 
 
 # ============================================================================
-# 4. 图谱增强 OGCF 整合模型 (GMIC + GraphRectification + OGCF)
+# CLEAR-Mammo
 # ============================================================================
-class Integrated_Mammo_OGCF_Graph(nn.Module):
-    """
-    将 JSON 报告转化为医学拓扑图谱，经 GraphRectificationModule 纠偏后，
-    以残差纠正方式增强 CLIP 文本编码，再输入 OGCF 融合。
+class CLEARMammo(nn.Module):
+    """Combine TCR, ASI and DCF for patient-level mammography classification.
 
-    核心设计变更 (v2.0):
-        text_feat = CLIP(完整报告)        ← 保留原始语义
-        graph_residual = GraphModule(JSON拓扑, h_g视觉Patches)
-        enhanced_text = text_feat + γ * graph_residual  ← 残差纠正
-        → OGCF(visual_feat, enhanced_text)
-
-    不再用 graph_feat 完全替代 text_feat，而是作为可学习的修正项。
+    TCR updates report tokens with visual evidence. ASI intervenes on their
+    residual disagreement. Both predictions use the same DCF classifier.
     """
 
-    def __init__(self, gmic_wrapper, ogcf_fusion_net,
+    def __init__(self, gmic_wrapper, dcf_fusion_net,
                  text_dim=256, visual_dim=640, freeze_clip=True,
-                 gat_hidden_dim=None, gat_dropout=0.4, graph_pool_dropout=0.3,
-                 graph_gate_init=0.1, causal_gate_init=0.2,
-                 graph_max_strength=1.0, causal_max_strength=0.5,
-                 graph_logit_max_strength=0.0,
-                 causal_logit_max_strength=0.0,
-                 causal_subspace_rank=8,
+                 gat_hidden_dim=None, gat_dropout=0.4, tcr_pool_dropout=0.3,
+                 tcr_gate_init=0.1, asi_gate_init=0.2,
+                 tcr_max_strength=1.0, asi_max_strength=0.5,
+                 tcr_logit_max_strength=0.0,
+                 asi_logit_max_strength=0.0,
+                 asi_rank=8,
                  unfreeze_clip_layers=0):
         super().__init__()
         self.visual_backbone = gmic_wrapper
@@ -331,7 +324,7 @@ class Integrated_Mammo_OGCF_Graph(nn.Module):
 
         if gat_hidden_dim is None:
             gat_hidden_dim = max(32, text_dim // 4)
-        self.graph_module = GraphRectificationModule(
+        self.tcr = TCR(
             text_embed_dim=512,
             node_feat_dim=text_dim,
             vis_dim=320,
@@ -342,112 +335,112 @@ class Integrated_Mammo_OGCF_Graph(nn.Module):
             dropout=gat_dropout
         )
 
-        self.graph_pool_proj = nn.Sequential(
+        self.tcr_pool_proj = nn.Sequential(
             nn.Linear(text_dim, text_dim),
             nn.LayerNorm(text_dim),
             nn.ReLU(),
-            nn.Dropout(graph_pool_dropout)
+            nn.Dropout(tcr_pool_dropout)
         )
-        self.graph_pool_score = nn.Linear(text_dim, 1)
-        self.graph_conflict_temperature = nn.Parameter(torch.tensor(1.0))
+        self.tcr_pool_score = nn.Linear(text_dim, 1)
+        self.tcr_conflict_temperature = nn.Parameter(torch.tensor(1.0))
 
-        self.graph_gate = nn.Sequential(
+        self.tcr_gate = nn.Sequential(
             nn.Linear(visual_dim + text_dim * 2, text_dim),
             nn.Tanh(),
             nn.Linear(text_dim, 1),
             nn.Sigmoid()
         )
-        self.graph_logit_head = nn.Sequential(
-            # Keep the decision residual attributable to Graph: every block is
+        self.tcr_logit_head = nn.Sequential(
+            # Keep the decision residual attributable to TCR: every block is
             # graph-dependent, so zero graph evidence produces zero head input.
             nn.LayerNorm(text_dim * 3),
-            nn.Dropout(graph_pool_dropout * 0.5),
+            nn.Dropout(tcr_pool_dropout * 0.5),
             nn.Linear(text_dim * 3, 2),
         )
 
-        self.fusion_module = ogcf_fusion_net
+        self.fusion_module = dcf_fusion_net
 
         # ============================================================
-        # 因果干预模块 — OGCF + Graph + Causal (三重创新组合)
+        # ASI projects residual disagreement into a learned subspace.
         # ============================================================
-        self.causal_shared_dim = min(128, visual_dim // 2, text_dim // 2)
-        self.causal_proj_v = nn.Sequential(
-            nn.Linear(visual_dim, self.causal_shared_dim),
-            nn.LayerNorm(self.causal_shared_dim),
+        self.asi_shared_dim = min(128, visual_dim // 2, text_dim // 2)
+        self.asi_proj_v = nn.Sequential(
+            nn.Linear(visual_dim, self.asi_shared_dim),
+            nn.LayerNorm(self.asi_shared_dim),
             nn.Tanh()
         )
-        self.causal_proj_t = nn.Sequential(
-            nn.Linear(text_dim, self.causal_shared_dim),
-            nn.LayerNorm(self.causal_shared_dim),
+        self.asi_proj_t = nn.Sequential(
+            nn.Linear(text_dim, self.asi_shared_dim),
+            nn.LayerNorm(self.asi_shared_dim),
             nn.Tanh()
         )
-        self.causal_proj_t_back = nn.Sequential(
-            nn.Linear(self.causal_shared_dim, text_dim),
+        self.asi_proj_t_back = nn.Sequential(
+            nn.Linear(self.asi_shared_dim, text_dim),
             nn.LayerNorm(text_dim)
         )
         subspace_rank = min(
-            max(1, int(causal_subspace_rank)), self.causal_shared_dim - 1
+            max(1, int(asi_rank)), self.asi_shared_dim - 1
         )
-        self.causal_subspace = LearnedConflictSubspace(
-            self.causal_shared_dim, rank=subspace_rank
+        self.asi = ASI(
+            self.asi_shared_dim, rank=subspace_rank
         )
-        self.causal_strength_gate = nn.Sequential(
-            nn.Linear(self.causal_shared_dim * 3, self.causal_shared_dim),
-            nn.LayerNorm(self.causal_shared_dim),
+        self.asi_strength_gate = nn.Sequential(
+            nn.Linear(self.asi_shared_dim * 3, self.asi_shared_dim),
+            nn.LayerNorm(self.asi_shared_dim),
             nn.Tanh(),
-            nn.Linear(self.causal_shared_dim, 1),
+            nn.Linear(self.asi_shared_dim, 1),
             nn.Sigmoid()
         )
-        self.causal_logit_head = nn.Sequential(
-            nn.LayerNorm(self.causal_shared_dim * 3),
-            nn.Linear(self.causal_shared_dim * 3, 2),
+        self.asi_logit_head = nn.Sequential(
+            nn.LayerNorm(self.asi_shared_dim * 3),
+            nn.Linear(self.asi_shared_dim * 3, 2),
         )
-        if not 0.0 < graph_gate_init < 1.0:
-            raise ValueError("graph_gate_init must be within (0, 1)")
-        if not 0.0 < causal_gate_init < 1.0:
-            raise ValueError("causal_gate_init must be within (0, 1)")
-        if not 0.0 < graph_max_strength <= 1.0:
-            raise ValueError("graph_max_strength must be within (0, 1]")
-        if not 0.0 < causal_max_strength <= 1.0:
-            raise ValueError("causal_max_strength must be within (0, 1]")
-        if graph_logit_max_strength < 0.0:
-            raise ValueError("graph_logit_max_strength must be non-negative")
-        if causal_logit_max_strength < 0.0:
-            raise ValueError("causal_logit_max_strength must be non-negative")
-        self.graph_max_strength = float(graph_max_strength)
-        self.causal_max_strength = float(causal_max_strength)
+        if not 0.0 < tcr_gate_init < 1.0:
+            raise ValueError("tcr_gate_init must be within (0, 1)")
+        if not 0.0 < asi_gate_init < 1.0:
+            raise ValueError("asi_gate_init must be within (0, 1)")
+        if not 0.0 < tcr_max_strength <= 1.0:
+            raise ValueError("tcr_max_strength must be within (0, 1]")
+        if not 0.0 < asi_max_strength <= 1.0:
+            raise ValueError("asi_max_strength must be within (0, 1]")
+        if tcr_logit_max_strength < 0.0:
+            raise ValueError("tcr_logit_max_strength must be non-negative")
+        if asi_logit_max_strength < 0.0:
+            raise ValueError("asi_logit_max_strength must be non-negative")
+        self.tcr_max_strength = float(tcr_max_strength)
+        self.asi_max_strength = float(asi_max_strength)
         # The graph head is auxiliary supervision only. Letting it modify the
-        # final logits would bypass the Graph -> OGCF -> Causal joint pathway.
-        self.graph_logit_max_strength = 0.0
-        self.requested_graph_logit_max_strength = float(
-            graph_logit_max_strength
+        # final logits would bypass the TCR -> ASI -> DCF joint pathway.
+        self.tcr_logit_max_strength = 0.0
+        self.requested_tcr_logit_max_strength = float(
+            tcr_logit_max_strength
         )
         # Preserve the legacy head in the state dict, but disable its effect.
-        # Otherwise the causal objective can be satisfied by editing logits
+        # Otherwise the ASI objective can be satisfied by editing logits
         # directly instead of using the feature-space do-operation.
-        self.causal_logit_max_strength = 0.0
-        self.requested_causal_logit_max_strength = float(
-            causal_logit_max_strength
+        self.asi_logit_max_strength = 0.0
+        self.requested_asi_logit_max_strength = float(
+            asi_logit_max_strength
         )
 
         # Both residual branches start near the identity.  Zeroing the final
         # weights makes the requested initial strength independent of random
         # upstream activations.
-        nn.init.zeros_(self.graph_gate[2].weight)
+        nn.init.zeros_(self.tcr_gate[2].weight)
         nn.init.constant_(
-            self.graph_gate[2].bias,
-            math.log(graph_gate_init / (1.0 - graph_gate_init)),
+            self.tcr_gate[2].bias,
+            math.log(tcr_gate_init / (1.0 - tcr_gate_init)),
         )
-        nn.init.zeros_(self.causal_strength_gate[3].weight)
+        nn.init.zeros_(self.asi_strength_gate[3].weight)
         nn.init.constant_(
-            self.causal_strength_gate[3].bias,
-            math.log(causal_gate_init / (1.0 - causal_gate_init)),
+            self.asi_strength_gate[3].bias,
+            math.log(asi_gate_init / (1.0 - asi_gate_init)),
         )
-        nn.init.zeros_(self.graph_logit_head[-1].weight)
-        nn.init.zeros_(self.graph_logit_head[-1].bias)
-        nn.init.zeros_(self.causal_logit_head[-1].weight)
-        nn.init.zeros_(self.causal_logit_head[-1].bias)
-        self.causal_logit_head.requires_grad_(False)
+        nn.init.zeros_(self.tcr_logit_head[-1].weight)
+        nn.init.zeros_(self.tcr_logit_head[-1].bias)
+        nn.init.zeros_(self.asi_logit_head[-1].weight)
+        nn.init.zeros_(self.asi_logit_head[-1].bias)
+        self.asi_logit_head.requires_grad_(False)
         # Frozen CLIP node embeddings repeat heavily across structured reports.
         # This process-local cache removes redundant work without changing
         # gradients because the CLIP backbone is frozen.
@@ -503,7 +496,7 @@ class Integrated_Mammo_OGCF_Graph(nn.Module):
                     torch.zeros(0, 1, dtype=torch.bool, device=device),
                     1)
 
-        builder = self.graph_module.graph_builder
+        builder = self.tcr.graph_builder
         all_node_texts_flat, all_edges, all_num_nodes = [], [], []
         for json_data in json_list:
             if not json_data or not isinstance(json_data, dict):
@@ -545,24 +538,24 @@ class Integrated_Mammo_OGCF_Graph(nn.Module):
         return tokens, token_mask
 
     def _intervene_text_tokens(self, text_tokens, v_shared, t_shared, rho, eps=1e-8):
-        token_shared = self.causal_proj_t(text_tokens)
-        token_do_shared = self.causal_subspace.intervene(
+        token_shared = self.asi_proj_t(text_tokens)
+        token_do_shared = self.asi.intervene(
             token_shared, v_shared, rho
         )
         # Decode only the intervention delta.  The old implementation decoded
         # every token through a 128-D bottleneck even when rho==0, so the alleged
         # no-op intervention still destroyed text semantics.  This residual
         # form is exactly identity preserving at rho==0.
-        reconstructed_base = self.causal_proj_t_back(token_shared)
-        reconstructed_do = self.causal_proj_t_back(token_do_shared)
+        reconstructed_base = self.asi_proj_t_back(token_shared)
+        reconstructed_do = self.asi_proj_t_back(token_do_shared)
         self.last_conflict_projection_fraction = (
-            self.causal_subspace.last_projection_fraction
+            self.asi.last_projection_fraction
         )
         self.last_conflict_supported_fraction = (
-            self.causal_subspace.last_supported_fraction
+            self.asi.last_supported_fraction
         )
         self.last_conflict_orthogonality_error = (
-            self.causal_subspace.last_orthogonality_error
+            self.asi.last_orthogonality_error
         )
         return text_tokens + (reconstructed_do - reconstructed_base)
 
@@ -579,33 +572,34 @@ class Integrated_Mammo_OGCF_Graph(nn.Module):
         _, _, H_g, W_g = h_g_maps.shape
         visual_patches = h_g_maps.view(B * V, 320, H_g * W_g).transpose(1, 2)
 
-        rectified_nodes, conflict_scores = self.graph_module(
+        rectified_nodes, conflict_scores = self.tcr(
             node_embeddings, adj_mats, visual_patches, node_mask
         )
 
-        pool_logits = self.graph_pool_score(rectified_nodes).squeeze(-1)
-        tau = torch.clamp(self.graph_conflict_temperature, min=0.0)
+        pool_logits = self.tcr_pool_score(rectified_nodes).squeeze(-1)
+        tau = torch.clamp(self.tcr_conflict_temperature, min=0.0)
         pool_logits = pool_logits - tau * conflict_scores
         pool_logits = pool_logits.masked_fill(~node_mask, -1e9)
         pool_weights = F.softmax(pool_logits, dim=1).unsqueeze(-1)
         pooled = torch.sum(rectified_nodes * pool_weights, dim=1)
-        pooled = self.graph_pool_proj(pooled)
+        pooled = self.tcr_pool_proj(pooled)
         pooled = pooled.view(B, V, -1)
-        self.last_graph_pool_weights = pool_weights.squeeze(-1)
+        self.last_tcr_pool_weights = pool_weights.squeeze(-1)
         valid_conflicts = conflict_scores[node_mask]
-        self.last_graph_conflict_mean = (
+        self.last_tcr_conflict_mean = (
             valid_conflicts.mean().detach()
             if valid_conflicts.numel() else torch.zeros((), device=device)
         )
         rectification_weight = getattr(
-            self.graph_module.orthogonal_rectifier, "last_conflict_weight", None
+            self.tcr.orthogonal_rectifier, "last_conflict_weight", None
         )
         if rectification_weight is not None:
             self.last_rectification_weight = rectification_weight[node_mask].mean().detach()
         return pooled, conflict_scores
 
     def forward(self, imgs, text_inputs, view_mask, json_list,
-                causal_mode=False, return_causal_logits=False):
+                asi_mode=False, return_asi_logits=False):
+        """Use asi_mode=True for CLEAR-Mammo and False for the DCF + TCR ablation."""
         B, V = imgs.shape[0], imgs.shape[1]
         device = imgs.device
 
@@ -631,13 +625,13 @@ class Integrated_Mammo_OGCF_Graph(nn.Module):
         graph_feat = (graph_pooled * view_valid).sum(dim=1) / (view_valid.sum(dim=1) + 1e-8)
 
         gate_input = torch.cat([visual_feat, text_feat, graph_feat], dim=-1)
-        # Bound Graph rectification so it remains a residual refinement of the
-        # pretrained OGCF representation instead of replacing it.
-        gate = self.graph_max_strength * self.graph_gate(gate_input)
-        self.last_graph_gate = gate.detach()
+        # Bound the TCR update so it remains a residual refinement of the
+        # pretrained DCF representation instead of replacing it.
+        gate = self.tcr_max_strength * self.tcr_gate(gate_input)
+        self.last_tcr_gate = gate.detach()
         enhanced_text = text_feat + gate * graph_feat
         enhanced_text_tokens = text_tokens + gate.unsqueeze(1) * graph_feat.unsqueeze(1)
-        graph_logit_input = torch.cat(
+        tcr_logit_input = torch.cat(
             [
                 graph_feat,
                 graph_feat * text_feat,
@@ -645,34 +639,34 @@ class Integrated_Mammo_OGCF_Graph(nn.Module):
             ],
             dim=-1,
         )
-        graph_aux_logits = self.graph_logit_head(graph_logit_input)
-        self.last_graph_aux_logits = graph_aux_logits
-        graph_logit_delta = torch.zeros_like(graph_aux_logits)
-        self.last_graph_logit_delta = graph_logit_delta.new_zeros(())
+        tcr_aux_logits = self.tcr_logit_head(tcr_logit_input)
+        self.last_tcr_aux_logits = tcr_aux_logits
+        tcr_logit_delta = torch.zeros_like(tcr_aux_logits)
+        self.last_tcr_logit_delta = tcr_logit_delta.new_zeros(())
 
-        if not causal_mode:
+        if not asi_mode:
             logits, kappa = self.fusion_module(
                 visual_tokens, enhanced_text_tokens, visual_token_mask, text_token_mask
             )
-            logits = logits + graph_logit_delta
+            logits = logits + tcr_logit_delta
             return logits, kappa, saliency_map, conflict_scores
 
         # ===================== 因果干预模式 =====================
-        v_shared = self.causal_proj_v(visual_feat)
-        t_shared = self.causal_proj_t(enhanced_text)
+        v_shared = self.asi_proj_v(visual_feat)
+        t_shared = self.asi_proj_t(enhanced_text)
 
         eps = 1e-8
-        causal_context = torch.cat(
+        asi_context = torch.cat(
             [v_shared, t_shared, torch.abs(v_shared - t_shared)], dim=1
         )
-        rho = self.causal_max_strength * self.causal_strength_gate(causal_context)
-        # OGCF consumes token-level text features.  The actual do-operation is
+        rho = self.asi_max_strength * self.asi_strength_gate(asi_context)
+        # DCF consumes token-level text features.  The actual do-operation is
         # therefore applied below to every token; keeping a separate pooled
         # ``enhanced_text_do`` here would be dead computation.
         enhanced_text_tokens_do = self._intervene_text_tokens(
             enhanced_text_tokens, v_shared, t_shared, rho, eps
         )
-        self.last_causal_rho = rho.detach()
+        self.last_asi_rho = rho.detach()
         token_delta = enhanced_text_tokens_do - enhanced_text_tokens
         valid_text = text_token_mask.unsqueeze(-1).to(dtype=token_delta.dtype)
         delta_norm = torch.sum(token_delta.pow(2) * valid_text).sqrt()
@@ -699,17 +693,17 @@ class Integrated_Mammo_OGCF_Graph(nn.Module):
         )
         # The do prediction must change only through the intervened text
         # tokens. A direct classifier residual is a shortcut around do(t).
-        causal_logit_delta = torch.zeros_like(logits_do)
-        logits_factual = logits_factual + graph_logit_delta
-        logits_do = logits_do + graph_logit_delta
-        self.last_causal_logit_delta = causal_logit_delta.new_zeros(())
+        asi_logit_delta = torch.zeros_like(logits_do)
+        logits_factual = logits_factual + tcr_logit_delta
+        logits_do = logits_do + tcr_logit_delta
+        self.last_asi_logit_delta = asi_logit_delta.new_zeros(())
         pair_mask = (
             visual_token_mask[:, None, :, None]
             & text_token_mask[:, None, None, :]
         ).expand_as(kappa_factual)
         self.last_kappa_mean = kappa_factual[pair_mask].mean().detach()
 
-        if return_causal_logits:
+        if return_asi_logits:
             return (logits_factual, saliency_map, logits_do,
                     conflict_scores, kappa_factual)
 
@@ -788,24 +782,24 @@ class Integrated_Mammo_OGCF_Graph(nn.Module):
 
 
 # ============================================================================
-# 3. 图谱增强整合模型 (GMIC + GraphRectification + CLIP + RCML)
+# 3. 图谱增强整合模型 (GMIC + TCR + CLIP + RCML)
 # ============================================================================
-class Integrated_Mammo_RCML_Graph(nn.Module):
+class EvidenceModelWithTCR(nn.Module):
     """
-    将 JSON 报告转化为医学拓扑图谱，经 GraphRectificationModule 纠偏后，
+    将 JSON 报告转化为医学拓扑图谱，经 TCR 纠偏后，
     以残差纠正方式增强 CLIP 文本编码，再输入 RCML 融合。
 
     核心设计变更 (v2.0):
         text_feat = CLIP(完整报告)        ← 保留原始语义
-        graph_residual = GraphModule(JSON拓扑, h_g视觉Patches)
+        graph_residual = TCR(JSON拓扑, h_g视觉Patches)
         enhanced_text = text_feat + γ * graph_residual  ← 残差纠正
         → RCML: fusion([visual_feat, enhanced_text])
     """
 
     def __init__(self, gmic_wrapper, rcml_module,
                  text_dim=256, visual_dim=640, freeze_clip=True,
-                 gat_hidden_dim=None, gat_dropout=0.4, graph_pool_dropout=0.3,
-                 causal_subspace_rank=8):
+                 gat_hidden_dim=None, gat_dropout=0.4, tcr_pool_dropout=0.3,
+                 asi_rank=8):
         super().__init__()
         self.visual_backbone = gmic_wrapper
 
@@ -819,7 +813,7 @@ class Integrated_Mammo_RCML_Graph(nn.Module):
 
         if gat_hidden_dim is None:
             gat_hidden_dim = max(32, text_dim // 4)
-        self.graph_module = GraphRectificationModule(
+        self.tcr = TCR(
             text_embed_dim=512,
             node_feat_dim=text_dim,
             vis_dim=320,
@@ -830,16 +824,16 @@ class Integrated_Mammo_RCML_Graph(nn.Module):
             dropout=gat_dropout
         )
 
-        self.graph_pool_proj = nn.Sequential(
+        self.tcr_pool_proj = nn.Sequential(
             nn.Linear(text_dim, text_dim),
             nn.LayerNorm(text_dim),
             nn.ReLU(),
-            nn.Dropout(graph_pool_dropout)
+            nn.Dropout(tcr_pool_dropout)
         )
-        self.graph_pool_score = nn.Linear(text_dim, 1)
-        self.graph_conflict_temperature = nn.Parameter(torch.tensor(1.0))
+        self.tcr_pool_score = nn.Linear(text_dim, 1)
+        self.tcr_conflict_temperature = nn.Parameter(torch.tensor(1.0))
 
-        self.graph_gate = nn.Sequential(
+        self.tcr_gate = nn.Sequential(
             nn.Linear(visual_dim + text_dim * 2, text_dim),
             nn.Tanh(),
             nn.Linear(text_dim, 1),
@@ -850,35 +844,35 @@ class Integrated_Mammo_RCML_Graph(nn.Module):
 
         # ============================================================
         # 因果干预模块 (Counterfactual Intervention) — 双重去幻觉
-        # 第一道防线: Graph Rectification (图谱纠偏): 用JSON知识图谱修正文本
+        # 第一道防线: TCR (图谱纠偏): 用JSON知识图谱修正文本
         # 第二道防线: Orthogonal Projection (正交投影): 剔除视觉-文本冲突分量
         # ============================================================
-        self.causal_shared_dim = min(128, visual_dim // 2, text_dim // 2)
-        self.causal_proj_v = nn.Sequential(
-            nn.Linear(visual_dim, self.causal_shared_dim),
-            nn.LayerNorm(self.causal_shared_dim),
+        self.asi_shared_dim = min(128, visual_dim // 2, text_dim // 2)
+        self.asi_proj_v = nn.Sequential(
+            nn.Linear(visual_dim, self.asi_shared_dim),
+            nn.LayerNorm(self.asi_shared_dim),
             nn.Tanh()
         )
-        self.causal_proj_t = nn.Sequential(
-            nn.Linear(text_dim, self.causal_shared_dim),
-            nn.LayerNorm(self.causal_shared_dim),
+        self.asi_proj_t = nn.Sequential(
+            nn.Linear(text_dim, self.asi_shared_dim),
+            nn.LayerNorm(self.asi_shared_dim),
             nn.Tanh()
         )
-        self.causal_proj_t_back = nn.Sequential(
-            nn.Linear(self.causal_shared_dim, text_dim),
+        self.asi_proj_t_back = nn.Sequential(
+            nn.Linear(self.asi_shared_dim, text_dim),
             nn.LayerNorm(text_dim)
         )
         subspace_rank = min(
-            max(1, int(causal_subspace_rank)), self.causal_shared_dim - 1
+            max(1, int(asi_rank)), self.asi_shared_dim - 1
         )
-        self.causal_subspace = LearnedConflictSubspace(
-            self.causal_shared_dim, rank=subspace_rank
+        self.asi = ASI(
+            self.asi_shared_dim, rank=subspace_rank
         )
-        self.causal_strength_gate = nn.Sequential(
-            nn.Linear(self.causal_shared_dim * 3, self.causal_shared_dim),
-            nn.LayerNorm(self.causal_shared_dim),
+        self.asi_strength_gate = nn.Sequential(
+            nn.Linear(self.asi_shared_dim * 3, self.asi_shared_dim),
+            nn.LayerNorm(self.asi_shared_dim),
             nn.Tanh(),
-            nn.Linear(self.causal_shared_dim, 1),
+            nn.Linear(self.asi_shared_dim, 1),
             nn.Sigmoid()
         )
 
@@ -906,7 +900,7 @@ class Integrated_Mammo_RCML_Graph(nn.Module):
                     torch.zeros(0, 1, dtype=torch.bool, device=device),
                     1)
 
-        builder = self.graph_module.graph_builder
+        builder = self.tcr.graph_builder
         all_node_texts_flat, all_edges, all_num_nodes = [], [], []
         for json_data in json_list:
             if not json_data or not isinstance(json_data, dict):
@@ -946,22 +940,22 @@ class Integrated_Mammo_RCML_Graph(nn.Module):
         _, _, H_g, W_g = h_g_maps.shape
         visual_patches = h_g_maps.view(B * V, 320, H_g * W_g).transpose(1, 2)
 
-        rectified_nodes, conflict_scores = self.graph_module(
+        rectified_nodes, conflict_scores = self.tcr(
             node_embeddings, adj_mats, visual_patches, node_mask
         )
 
-        pool_logits = self.graph_pool_score(rectified_nodes).squeeze(-1)
-        tau = torch.clamp(self.graph_conflict_temperature, min=0.0)
+        pool_logits = self.tcr_pool_score(rectified_nodes).squeeze(-1)
+        tau = torch.clamp(self.tcr_conflict_temperature, min=0.0)
         pool_logits = pool_logits - tau * conflict_scores
         pool_logits = pool_logits.masked_fill(~node_mask, -1e9)
         pool_weights = F.softmax(pool_logits, dim=1).unsqueeze(-1)
         pooled = torch.sum(rectified_nodes * pool_weights, dim=1)
-        pooled = self.graph_pool_proj(pooled)
+        pooled = self.tcr_pool_proj(pooled)
         pooled = pooled.view(B, V, -1)
-        self.last_graph_pool_weights = pool_weights.squeeze(-1)
+        self.last_tcr_pool_weights = pool_weights.squeeze(-1)
         return pooled, conflict_scores
 
-    def forward(self, imgs, text_inputs, view_mask, json_list, causal_mode=False):
+    def forward(self, imgs, text_inputs, view_mask, json_list, asi_mode=False):
         B, V = imgs.shape[0], imgs.shape[1]
         device = imgs.device
 
@@ -984,10 +978,10 @@ class Integrated_Mammo_RCML_Graph(nn.Module):
         graph_feat = (graph_pooled * view_valid).sum(dim=1) / (view_valid.sum(dim=1) + 1e-8)
 
         gate_input = torch.cat([visual_feat, text_feat, graph_feat], dim=-1)
-        gate = self.graph_gate(gate_input)
+        gate = self.tcr_gate(gate_input)
         enhanced_text = text_feat + gate * graph_feat
 
-        if not causal_mode:
+        if not asi_mode:
             X = [visual_feat, enhanced_text]
             fusion_output = self.fusion_module(X)
             if isinstance(fusion_output, tuple) and len(fusion_output) == 3:
@@ -1004,23 +998,23 @@ class Integrated_Mammo_RCML_Graph(nn.Module):
 
         # ===================== 因果干预模式 =====================
         # Step 1: 将视觉特征和增强文本特征映射到共享空间
-        v_shared = self.causal_proj_v(visual_feat)
-        t_shared = self.causal_proj_t(enhanced_text)
+        v_shared = self.asi_proj_v(visual_feat)
+        t_shared = self.asi_proj_t(enhanced_text)
 
         # Step 2: 计算冲突方向
 
         # Step 3: 正交投影
-        rho = self.causal_strength_gate(
+        rho = self.asi_strength_gate(
             torch.cat([v_shared, t_shared, torch.abs(v_shared - t_shared)], dim=1)
         )
         # Remove only Proj_Q(t-v), not the complete sample residual.
-        t_do_shared = self.causal_subspace.intervene(
+        t_do_shared = self.asi.intervene(
             t_shared, v_shared, rho
         )
 
         # Step 4: 映射回文本空间
-        reconstructed_base = self.causal_proj_t_back(t_shared)
-        reconstructed_do = self.causal_proj_t_back(t_do_shared)
+        reconstructed_base = self.asi_proj_t_back(t_shared)
+        reconstructed_do = self.asi_proj_t_back(t_do_shared)
         text_feat_do = enhanced_text + (reconstructed_do - reconstructed_base)
 
         # Step 5: 双路径
