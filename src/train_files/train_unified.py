@@ -11,7 +11,7 @@ if "TRANSFORMERS_OFFLINE" not in os.environ:
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DATALOADER_DIR = os.environ.get("CLEAR_MAMMO_CSV_ROOT", os.path.join(PROJECT_ROOT, "dataloader"))
+DATALOADER_DIR = os.environ.get("CLEAR_MAMMO_CSV_ROOT", os.path.join(PROJECT_ROOT, "private"))
 
 sys.path.append(PROJECT_ROOT)
 
@@ -100,8 +100,8 @@ class TrainerConfig:
 
 def _dataset_csv_path(dataset_name: str, fallback_path: str) -> str:
     csv_names = {
-        "inbreast": "INBreast.csv",
-        "vindr": "Vindr_mammo_all.csv",  # Full 4,999-patient cohort
+        "inbreast": "inbreast.csv",
+        "vindr": "vindr.csv",
         "cdd": "cdd_cesm.csv",
     }
     csv_name = csv_names.get(dataset_name.lower())
@@ -143,7 +143,7 @@ PRESET_CONFIGS = {
     "rcml_inbreast": TrainerConfig(
         model_name="rcml",
         dataset_name="inbreast",
-        csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "inbreast.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/RCML_inbreast",
         epochs=50,
@@ -168,7 +168,7 @@ PRESET_CONFIGS = {
     "rca_inbreast": TrainerConfig(
         model_name="rca",
         dataset_name="inbreast",
-        csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "inbreast.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/MammoRCA_inbreast",
         epochs=50,
@@ -194,7 +194,7 @@ PRESET_CONFIGS = {
     "rca_vindr": TrainerConfig(
         model_name="rca",
         dataset_name="vindr",
-        csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "vindr.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/MammoRCA_vindr",
         epochs=50,
@@ -207,7 +207,7 @@ PRESET_CONFIGS = {
     ),
     "rca_tcr_inbreast": TrainerConfig(
         model_name="rca_tcr", dataset_name="inbreast",
-        csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "inbreast.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/RCA_TCR_inbreast",
         epochs=50, batch_size=2, gradient_accumulation_steps=4,
@@ -217,7 +217,7 @@ PRESET_CONFIGS = {
     ),
     "rca_asi_inbreast": TrainerConfig(
         model_name="rca_asi", dataset_name="inbreast",
-        csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "inbreast.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/RCA_ASI_inbreast",
         epochs=50, batch_size=2, gradient_accumulation_steps=4,
@@ -228,7 +228,7 @@ PRESET_CONFIGS = {
     ),
     "rca_tcr_asi_inbreast": TrainerConfig(
         model_name="rca_tcr_asi", dataset_name="inbreast",
-        csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "inbreast.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/RCA_TCR_ASI_inbreast",
         epochs=50, batch_size=2, gradient_accumulation_steps=4,
@@ -240,7 +240,7 @@ PRESET_CONFIGS = {
     ),
     "rca_tcr_vindr": TrainerConfig(
         model_name="rca_tcr", dataset_name="vindr",
-        csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "vindr.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/RCA_TCR_vindr",
         epochs=50, batch_size=2, gradient_accumulation_steps=4,
@@ -250,7 +250,7 @@ PRESET_CONFIGS = {
     ),
     "rca_asi_vindr": TrainerConfig(
         model_name="rca_asi", dataset_name="vindr",
-        csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "vindr.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/RCA_ASI_vindr",
         epochs=50, batch_size=2, gradient_accumulation_steps=4,
@@ -260,7 +260,7 @@ PRESET_CONFIGS = {
     ),
     "rca_tcr_asi_vindr": TrainerConfig(
         model_name="rca_tcr_asi", dataset_name="vindr",
-        csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "vindr.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/RCA_TCR_ASI_vindr",
         epochs=50, batch_size=2, gradient_accumulation_steps=4,
@@ -281,7 +281,7 @@ PRESET_CONFIGS = {
     "concat_vindr": TrainerConfig(
         model_name="concat",
         dataset_name="vindr",
-        csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "vindr.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/Mammo_Concat_vindr",
         epochs=50,
@@ -302,7 +302,7 @@ PRESET_CONFIGS = {
     "attention_vindr": TrainerConfig(
         model_name="attention",
         dataset_name="vindr",
-        csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "vindr.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/Mammo_Attention_vindr",
         epochs=50,
@@ -323,7 +323,7 @@ PRESET_CONFIGS = {
     "baseline_inbreast": TrainerConfig(
         model_name="baseline",
         dataset_name="inbreast",
-        csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "inbreast.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/Mammo_Baseline_inbreast",
         epochs=50,
@@ -333,7 +333,7 @@ PRESET_CONFIGS = {
     "baseline_vindr": TrainerConfig(
         model_name="baseline",
         dataset_name="vindr",
-        csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "vindr.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/Mammo_Baseline_vindr",
         epochs=50,
@@ -353,7 +353,7 @@ PRESET_CONFIGS = {
     "resnet18_inbreast": TrainerConfig(
         model_name="resnet18",
         dataset_name="inbreast",
-        csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "inbreast.csv"),
         save_dir=r"./checkpoints/ResNet18_v1_inbreast",
         epochs=50,
         batch_size=2,
@@ -362,7 +362,7 @@ PRESET_CONFIGS = {
     "resnet18_vindr": TrainerConfig(
         model_name="resnet18",
         dataset_name="vindr",
-        csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "vindr.csv"),
         save_dir=r"./checkpoints/ResNet18_v1_vindr",
         epochs=50,
         batch_size=4,
@@ -372,7 +372,7 @@ PRESET_CONFIGS = {
     "dcf_inbreast": TrainerConfig(
         model_name="dcf",
         dataset_name="inbreast",
-        csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "inbreast.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/DCF_inbreast",
         epochs=30,
@@ -389,7 +389,7 @@ PRESET_CONFIGS = {
     "dcf_vindr": TrainerConfig(
         model_name="dcf",
         dataset_name="vindr",
-        csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "vindr.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/DCF_vindr",
         epochs=50,
@@ -421,7 +421,7 @@ PRESET_CONFIGS = {
     "dcf_asi_inbreast": TrainerConfig(
         model_name="dcf_asi",
         dataset_name="inbreast",
-        csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "inbreast.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/DCF_ASI_inbreast",
         epochs=50,
@@ -441,7 +441,7 @@ PRESET_CONFIGS = {
     "dcf_asi_vindr": TrainerConfig(
         model_name="dcf_asi",
         dataset_name="vindr",
-        csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "vindr.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/DCF_ASI_vindr",
         epochs=50,
@@ -458,7 +458,7 @@ PRESET_CONFIGS = {
     "clear_mammo_inbreast": TrainerConfig(
         model_name="clear_mammo",
         dataset_name="inbreast",
-        csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "inbreast.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/CLEAR_Mammo_inbreast",
         epochs=80,
@@ -496,7 +496,7 @@ PRESET_CONFIGS = {
     "clear_mammo_vindr": TrainerConfig(
         model_name="clear_mammo",
         dataset_name="vindr",
-        csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "vindr.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/CLEAR_Mammo_vindr",
         epochs=50,
@@ -533,7 +533,7 @@ PRESET_CONFIGS = {
     "rcml_asi_inbreast": TrainerConfig(
         model_name="rcml_asi",
         dataset_name="inbreast",
-        csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "inbreast.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/RCML_ASI_inbreast",
         epochs=50,
@@ -567,7 +567,7 @@ PRESET_CONFIGS = {
     "rcml_asi_vindr": TrainerConfig(
         model_name="rcml_asi",
         dataset_name="vindr",
-        csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "vindr.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/RCML_ASI_vindr",
         epochs=50,
@@ -585,7 +585,7 @@ PRESET_CONFIGS = {
     "rcml_tcr_inbreast": TrainerConfig(
         model_name="rcml_tcr",
         dataset_name="inbreast",
-        csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "inbreast.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/RCML_TCR_inbreast",
         epochs=50,
@@ -613,7 +613,7 @@ PRESET_CONFIGS = {
     "rcml_tcr_asi_inbreast": TrainerConfig(
         model_name="rcml_tcr_asi",
         dataset_name="inbreast",
-        csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "inbreast.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/RCML_TCR_ASI_inbreast",
         epochs=50,
@@ -649,7 +649,7 @@ PRESET_CONFIGS = {
     "rcml_tcr_asi_vindr": TrainerConfig(
         model_name="rcml_tcr_asi",
         dataset_name="vindr",
-        csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "vindr.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/RCML_TCR_ASI_vindr",
         epochs=50,
@@ -667,7 +667,7 @@ PRESET_CONFIGS = {
     "dcf_tcr_inbreast": TrainerConfig(
         model_name="dcf_tcr",
         dataset_name="inbreast",
-        csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "inbreast.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/DCF_TCR_inbreast",
         epochs=30,
@@ -707,7 +707,7 @@ PRESET_CONFIGS = {
     "text_only_inbreast": TrainerConfig(
         model_name="text_only",
         dataset_name="inbreast",
-        csv_path=os.path.join(DATALOADER_DIR, "INBreast.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "inbreast.csv"),
         save_dir=r"./checkpoints/Mammo_TextOnly_inbreast",
         epochs=50,
         batch_size=16,
@@ -727,7 +727,7 @@ PRESET_CONFIGS = {
     "text_only_vindr": TrainerConfig(
         model_name="text_only",
         dataset_name="vindr",
-        csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "vindr.csv"),
         save_dir=r"./checkpoints/Mammo_TextOnly_vindr",
         epochs=50,
         batch_size=16,
@@ -738,7 +738,7 @@ PRESET_CONFIGS = {
     "rcml_vindr": TrainerConfig(
         model_name="rcml",
         dataset_name="vindr",
-        csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "vindr.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/RCML_vindr",
         epochs=50,
@@ -753,7 +753,7 @@ PRESET_CONFIGS = {
     "rcml_tcr_vindr": TrainerConfig(
         model_name="rcml_tcr",
         dataset_name="vindr",
-        csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "vindr.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/RCML_TCR_vindr",
         epochs=50,
@@ -768,7 +768,7 @@ PRESET_CONFIGS = {
     "dcf_tcr_vindr": TrainerConfig(
         model_name="dcf_tcr",
         dataset_name="vindr",
-        csv_path=os.path.join(DATALOADER_DIR, "Vindr_mammo_all.csv"),
+        csv_path=os.path.join(DATALOADER_DIR, "vindr.csv"),
         gmic_weights=None,
         save_dir=r"./checkpoints/DCF_TCR_vindr",
         epochs=50,

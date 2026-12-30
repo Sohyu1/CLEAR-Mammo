@@ -38,9 +38,9 @@ class PatientFolds(unittest.TestCase):
             self.assertEqual(sum(p[pid] == "test" for p in parts), 1)
 
     def test_stratified_folds(self):
-        self.rows = self.rows[:75]
+        self.rows = self.rows[:85]
         for i, row in enumerate(self.rows):
-            row[-1] = int(i < 17)
+            row[-1] = int(i < 23)
         parts = self.folds()
         self.rows.reverse()
         self.assertEqual(parts, self.folds("second"))
@@ -52,8 +52,8 @@ class PatientFolds(unittest.TestCase):
                 values = [labels[pid] for pid, split in part.items() if split == role]
                 self.assertEqual(set(values), {0, 1})
                 if role == "test":
-                    self.assertEqual(len(values), 15)
-                    self.assertIn(sum(values), (3, 4))
+                    self.assertEqual(len(values), 17)
+                    self.assertIn(sum(values), (4, 5))
 
     def test_too_few_positives_for_stratification(self):
         for i, row in enumerate(self.rows):

@@ -31,7 +31,7 @@ The manuscript reports the unweighted mean of the five held-out AUROCs for each 
 | INBreast | 0.8947 |
 | VinDr-Mammo | 0.9630 |
 
-The examples below generate new stratified partitions. This release excludes all source data, patient-level inputs, original fold assignments, model checkpoints and individual predictions. The tests use synthetic inputs.
+The examples below generate new stratified partitions for a user-supplied cohort. The tests use synthetic inputs.
 
 ## Quick start
 
@@ -55,6 +55,10 @@ python -m src.train_files.train_unified --help
 The trainer loads these assets locally. Use trusted checkpoints and check that any task-specific pretraining data exclude the evaluation patients.
 
 ## Data
+
+**Data availability.** This is a code-only release. The study data, cohort selection records, generated reports, precomputed features, original fold assignments and individual predictions are not publicly shared by the authors. Access to the underlying datasets is governed by their respective providers. The repository contains no trained study weights.
+
+### Input format
 
 Prepare one UTF-8 CSV per dataset with one row per patient. Use a unique pseudonymous identifier and label benign cases `0` and suspicious or malignant cases `1`. Paths may be absolute or relative to the repository root.
 
