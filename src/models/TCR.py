@@ -2,16 +2,15 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import math
-import re
-from typing import Tuple, Dict, List, Optional
+from typing import Tuple, Optional
 
 
 # ============================================================================
-# Report graph construction
+# Report graph projection
 # ============================================================================
 
 class GraphBuilder(nn.Module):
-    """Convert a structured report into node descriptions and directed edges."""
+    """Project precomputed concept embeddings into the graph feature space."""
 
     def __init__(self, text_embed_dim: int = 768, node_feat_dim: int = 256):
         super().__init__()
@@ -21,241 +20,12 @@ class GraphBuilder(nn.Module):
 
         self.node_proj = nn.Linear(text_embed_dim, node_feat_dim)
 
-    def _parse_json_to_nodes(self, json_data: dict) -> Tuple[List[str], List[Tuple[int, int]], int]:
-        node_texts = []
-        edges = []
-
-        # Format A: Gemini narrative (Report_Section_2_Main_Findings)
-        # Format B: ChatAnywhere structured (global_context / findings[] / impression)
-        # Format C: Old Gemini (meta / findings[] / dense_caption)
-
-        findings_raw = json_data.get("Report_Section_2_Main_Findings", None)
-        if findings_raw is not None and isinstance(findings_raw, list):
-            findings, laterality, density_str = self._parse_narrative_format(json_data)
-        elif "global_context" in json_data:
-            findings, laterality, density_str = self._parse_chatanywhere_format(json_data)
-        else:
-            findings, laterality, density_str = self._parse_legacy_format(json_data)
-
-        breast_idx = len(node_texts)
-        node_texts.append(f"{laterality} Breast")
-
-        density_idx = len(node_texts)
-        node_texts.append(f"Density: {density_str}")
-        edges.append((breast_idx, density_idx))
-
-        # A finding index is not a graph-node index: location and attribute
-        # nodes are inserted while the graph is built.  Resolve linked_to only
-        # after recording the actual node for each finding.
-        finding_node_indices = []
-        pending_links = []
-        for fi, finding in enumerate(findings):
-            ftype = finding.get("type", "Unknown")
-            ftype_idx = len(node_texts)
-            node_texts.append(f"{ftype}")
-            edges.append((breast_idx, ftype_idx))
-            finding_node_indices.append(ftype_idx)
-
-            location = finding.get("location", "")
-            if location:
-                loc_idx = len(node_texts)
-                node_texts.append(location)
-                edges.append((ftype_idx, loc_idx))
-
-            attrs = finding.get("attributes", "")
-            if attrs:
-                attr_idx = len(node_texts)
-                node_texts.append(attrs)
-                edges.append((ftype_idx, attr_idx))
-
-            linked = finding.get("linked_to", [])
-            if isinstance(linked, (str, int)):
-                linked = [linked]
-            pending_links.extend((ftype_idx, fi, other_id) for other_id in linked)
-
-        for source_idx, source_finding_idx, other_id in pending_links:
-            if isinstance(other_id, int):
-                other_finding_idx = other_id - 1
-            elif isinstance(other_id, str):
-                match = re.search(r"(?:finding_)?(\d+)$", other_id.strip(), flags=re.IGNORECASE)
-                if match is None:
-                    continue
-                other_finding_idx = int(match.group(1)) - 1
-            else:
-                continue
-
-            if 0 <= other_finding_idx < len(finding_node_indices) and other_finding_idx != source_finding_idx:
-                edges.append((source_idx, finding_node_indices[other_finding_idx]))
-
-        return node_texts, edges, len(node_texts)
-
-    def _parse_narrative_format(self, json_data: dict):
-        """Gemini narrative: Report_Section_2_Main_Findings"""
-        findings_raw = json_data.get("Report_Section_2_Main_Findings", [])
-        if not isinstance(findings_raw, list):
-            findings_raw = []
-        findings = []
-        laterality = "Unknown"
-        for item in findings_raw:
-            ft = item.get("finding_type", item.get("type", ""))
-            loc = item.get("localization", {})
-            if isinstance(loc, dict):
-                lat = loc.get("laterality", "Unknown")
-                quad = loc.get("quadrant", "")
-                depth = loc.get("depth", "")
-                loc_str = f"{lat} {quad} {depth}".strip()
-                if lat != "Unknown":
-                    laterality = lat
-            else:
-                loc_str = str(loc) if loc else ""
-
-            mass = item.get("mass_descriptors", {})
-            calc = item.get("calcification_descriptors", {})
-            attr_parts = []
-            if isinstance(mass, dict):
-                for k in ("shape", "margin", "density"):
-                    v = mass.get(k, "")
-                    if v and v != "N/A":
-                        attr_parts.append(v)
-            if isinstance(calc, dict):
-                for k in ("morphology", "distribution"):
-                    v = calc.get(k, "")
-                    if v and v != "N/A":
-                        attr_parts.append(v)
-            findings.append({
-                "type": ft,
-                "location": loc_str,
-                "attributes": ", ".join(attr_parts),
-                "linked_to": item.get("linked_to", []),
-            })
-
-        # Extract density from Section 1 or Section 4
-        density_str = "Unknown"
-        bg = json_data.get("Report_Section_1_Background", [])
-        if isinstance(bg, list):
-            for b in bg:
-                if isinstance(b, dict):
-                    dc = b.get("breast_composition", b.get("density", ""))
-                    if dc:
-                        density_str = str(dc)
-                        break
-        return findings, laterality, density_str
-
-    def _parse_chatanywhere_format(self, json_data: dict):
-        """ChatAnywhere structured: global_context / findings[] / impression"""
-        ctx = json_data.get("global_context", {})
-        findings_raw = json_data.get("findings", [])
-        if not isinstance(findings_raw, list):
-            findings_raw = []
-        laterality = "Unknown"
-        findings = []
-        for fd in findings_raw:
-            loc = fd.get("location", {})
-            if isinstance(loc, dict):
-                lat = loc.get("laterality", "Unknown")
-                quad = loc.get("quadrant", "")
-                loc_str = f"{lat} {quad}".strip()
-                if lat != "Unknown":
-                    laterality = lat
-            else:
-                loc_str = str(loc) if loc else ""
-
-            attr = fd.get("attributes", {})
-            attr_parts = [v for k in ("shape", "margin", "density")
-                          if (v := (attr.get(k, "") if isinstance(attr, dict) else "")) and v != "N/A"]
-            linked = fd.get("linked_to", [])
-
-            findings.append({
-                "type": fd.get("entity_type", ""),
-                "location": loc_str,
-                "attributes": ", ".join(attr_parts),
-                "linked_to": linked,
-            })
-        density_str = ctx.get("breast_density", "Unknown")
-        return findings, laterality, density_str
-
-    def _parse_legacy_format(self, json_data: dict):
-        """Old Gemini: meta / findings[{type, location, visual_attributes}] / dense_caption"""
-        meta = json_data.get("meta", {})
-        findings_raw = json_data.get("findings", [])
-        if not isinstance(findings_raw, list):
-            findings_raw = []
-        laterality = meta.get("laterality", "Unknown")
-        findings = []
-        for fd in findings_raw:
-            ftype = fd.get("type", "")
-            loc = fd.get("location", "")
-            attr = fd.get("visual_attributes", "")
-            if isinstance(attr, list):
-                attr = ", ".join(attr)
-            findings.append({
-                "type": ftype,
-                "location": loc,
-                "attributes": attr,
-                "linked_to": fd.get("linked_to", []),
-            })
-        density_str = meta.get("density_category", "Unknown")
-        return findings, laterality, density_str
-
-    def build_adjacency(self, edges: List[Tuple[int, int]], num_nodes: int,
-                        device: torch.device) -> torch.Tensor:
-        """Normalize the directed adjacency matrix after adding self-loops."""
-        adj = torch.zeros(num_nodes, num_nodes, device=device)
-        for src, dst in edges:
-            adj[src, dst] = 1.0
-
-        adj = adj + torch.eye(num_nodes, device=device)
-
-        deg = adj.sum(dim=1, keepdim=True)  # [N, 1]
-        deg_inv_sqrt = deg.pow(-0.5)
-        deg_inv_sqrt[deg_inv_sqrt == float('inf')] = 0.0
-
-        D_inv_sqrt = torch.diag(deg_inv_sqrt.squeeze(-1))
-        adj_norm = D_inv_sqrt @ adj @ D_inv_sqrt  # [N, N]
-
-        return adj_norm
-
     def forward(self, node_embeddings: torch.Tensor, adj_mats: torch.Tensor
                 ) -> Tuple[torch.Tensor, torch.Tensor]:
         """Project text embeddings and preserve the adjacency matrix."""
         node_features = self.node_proj(node_embeddings)  # [B, N, D_embed] -> [B, N, D_feat]
         return node_features, adj_mats
 
-
-def parse_json_batch(json_list: List[dict],
-                     text_embed_dim: int = 768) -> Tuple[torch.Tensor, torch.Tensor, int]:
-    """Pad a batch of embedded graphs to the maximum node count."""
-    builder = GraphBuilder(text_embed_dim=text_embed_dim)
-    all_node_embeddings = []
-    all_adj_mats = []
-
-    for json_data in json_list:
-        node_texts, edges, num_nodes = builder._parse_json_to_nodes(json_data)
-
-        node_emb = torch.randn(num_nodes, text_embed_dim)
-
-        adj = builder.build_adjacency(edges, num_nodes, device=torch.device('cpu'))
-
-        all_node_embeddings.append(node_emb)
-        all_adj_mats.append(adj)
-
-    N_max = max(emb.shape[0] for emb in all_node_embeddings)
-    B = len(json_list)
-
-    node_embeddings = torch.zeros(B, N_max, text_embed_dim)
-    adj_mats = torch.zeros(B, N_max, N_max)
-
-    for b in range(B):
-        N = all_node_embeddings[b].shape[0]
-        node_embeddings[b, :N, :] = all_node_embeddings[b]
-        adj_mats[b, :N, :N] = all_adj_mats[b]
-
-    return node_embeddings, adj_mats, N_max
-
-
-# ============================================================================
-# Sub-Module 2: Graph Attention Contextualization (GAT-style)
-# ============================================================================
 
 class GraphAttentionLayer(nn.Module):
     """Aggregate neighboring node features using masked attention."""
@@ -418,7 +188,7 @@ class ConflictDetector(nn.Module):
 
 
 # ============================================================================
-# Report graph construction
+# Report graph projection
 # ============================================================================
 
 class OrthogonalRectifier(nn.Module):

@@ -1,21 +1,6 @@
 # — coding: utf-8 –
-import random
-import numpy as np
 import matplotlib.pyplot as plt
 import os
-import torch
-
-
-def set_seed(seed, deterministic=True):
-    # 固定随机种子
-    random.seed(seed)
-    torch.manual_seed(seed)
-    np.random.seed(seed)
-    if torch.cuda.is_available():
-        torch.cuda.manual_seed_all(seed)
-    if deterministic:
-        torch.backends.cudnn.deterministic = True
-        torch.backends.cudnn.benchmark = False
 
 
 def plot_training_curves(train_losses, val_aucs, save_dir, exp_name):

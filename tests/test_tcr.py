@@ -3,23 +3,11 @@ import unittest
 
 import torch
 
-from src.models.TCR import GraphBuilder, TCR
+from src.models.TCR import TCR
 
 
 class TCRTests(unittest.TestCase):
-    def test_link_points_to_finding_instead_of_descriptor(self):
-        obj = {"Report_Section_2_Main_Findings": [
-            {"finding_type": "Mass", "mass_descriptors": {"shape": "Oval"},
-             "localization": {"laterality": "Left", "quadrant": "UOQ"},
-             "linked_to": ["finding_2"]},
-            {"finding_type": "Calcification"}
-        ]}
-        nodes, edges, count = GraphBuilder()._parse_json_to_nodes(obj)
-        self.assertEqual(count, len(nodes))
-        self.assertIn((nodes.index("Mass"), nodes.index("Calcification")), edges)
-
     def test_graph_gradients_and_mask(self):
-        torch.manual_seed(3)
         layer = TCR(text_embed_dim=8, node_feat_dim=8,
                                          vis_dim=12, model_dim=8, gat_hidden_dim=8,
                                          num_heads=2, dropout=0)

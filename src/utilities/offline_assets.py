@@ -28,9 +28,8 @@ def validate_clip_assets(path: os.PathLike | str) -> List[str]:
     """Return missing files for a locally exported CLIP text model directory."""
     root = Path(path)
     missing = []
-    for name in ("config.json", "vocab.json", "merges.txt"):
-        if not (root / name).is_file():
-            missing.append(name)
+    if not (root / "config.json").is_file():
+        missing.append("config.json")
 
     if not any((root / name).is_file() for name in ("model.safetensors", "pytorch_model.bin")):
         missing.append("model.safetensors (or pytorch_model.bin)")
@@ -38,7 +37,7 @@ def validate_clip_assets(path: os.PathLike | str) -> List[str]:
 
 
 def resolve_clip_path(requested: str | None = None) -> str:
-    """Resolve the CLIP text model/tokenizer to an explicit local directory.
+    """Resolve the CLIP text model to an explicit local directory.
 
     Resolution order:
       1. ``CLEAR_MAMMO_CLIP_PATH``

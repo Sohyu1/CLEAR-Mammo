@@ -13,13 +13,13 @@ class PatientFolds(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.csv = self.root / "synthetic.csv"
-        self.rows = [[f"{i:04}", f"synthetic/{i}", f"synthetic/{i}.json", i % 2]
+        self.rows = [[f"{i:04}", f"synthetic/{i}", f"synthetic/{i}.npz", i % 2]
                      for i in range(103)]
 
     def folds(self, out="first"):
         with self.csv.open("w", newline="") as stream:
             writer = csv.writer(stream)
-            writer.writerow(["patient_id", "path", "json_path", "label"])
+            writer.writerow(["patient_id", "path", "inputs_path", "label"])
             writer.writerows(self.rows)
         paths = write_folds(self.csv, self.root / out, check_files=False)
         result = []
@@ -37,12 +37,29 @@ class PatientFolds(unittest.TestCase):
         for pid in parts[0]:
             self.assertEqual(sum(p[pid] == "test" for p in parts), 1)
 
-    def test_assignment_independent_of_row_order_and_labels(self):
+    def test_stratified_folds(self):
+        self.rows = self.rows[:75]
+        for i, row in enumerate(self.rows):
+            row[-1] = int(i < 17)
         parts = self.folds()
         self.rows.reverse()
-        for i, row in enumerate(self.rows):
-            row[-1] = (i // 2) % 2
         self.assertEqual(parts, self.folds("second"))
+        labels = {row[0]: row[-1] for row in self.rows}
+        for pid in labels:
+            self.assertEqual(sum(p[pid] == "test" for p in parts), 1)
+        for part in parts:
+            for role in ("train", "val", "test"):
+                values = [labels[pid] for pid, split in part.items() if split == role]
+                self.assertEqual(set(values), {0, 1})
+                if role == "test":
+                    self.assertEqual(len(values), 15)
+                    self.assertIn(sum(values), (3, 4))
+
+    def test_too_few_positives_for_stratification(self):
+        for i, row in enumerate(self.rows):
+            row[-1] = int(i < 4)
+        with self.assertRaisesRegex(ValueError, "one patient per class"):
+            self.folds()
 
     def test_reject_duplicate_patient_or_reused_input(self):
         for col in (0, 1, 2):
@@ -55,7 +72,7 @@ class PatientFolds(unittest.TestCase):
     def test_single_class_does_not_produce_fake_auc(self):
         for row in self.rows:
             row[-1] = 0
-        with self.assertRaisesRegex(ValueError, "lacks both classes"):
+        with self.assertRaisesRegex(ValueError, "one patient per class"):
             self.folds()
         self.assertFalse((self.root / "first").exists())
 

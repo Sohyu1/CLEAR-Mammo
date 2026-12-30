@@ -29,7 +29,7 @@ from sklearn.metrics import (accuracy_score, average_precision_score, roc_auc_sc
 
 from dataloader.dataloader import INBreastPatientDataset
 from src.utilities.checkpoint_names import normalize_checkpoint_keys
-from src.utilities.plot_utils import plot_training_curves, set_seed
+from src.utilities.plot_utils import plot_training_curves
 
 
 MODEL_REGISTRY = {}
@@ -71,7 +71,6 @@ class TrainerConfig:
         freeze_visual_backbone: bool = False,
         freeze_visual_backbone_epochs: int = 0,
         train_ratio: float = 0.9,
-        seed: int = 42,
         num_workers: int = 4,
         **kwargs
     ):
@@ -95,7 +94,6 @@ class TrainerConfig:
         self.freeze_visual_backbone = freeze_visual_backbone
         self.freeze_visual_backbone_epochs = freeze_visual_backbone_epochs
         self.train_ratio = train_ratio
-        self.seed = seed
         self.num_workers = num_workers
         self.extra = kwargs
 
@@ -485,8 +483,6 @@ PRESET_CONFIGS = {
         asi_start_epoch=2,
         asi_warmup_epochs=8,
         factual_weight=0.5,
-        report_corruption_prob=0.2,
-        report_corruption_max_changes=2,
         early_stopping_patience=15,
         backbone_lr_ratio=0.03,
         dcf_beta_init=0.2,
@@ -525,8 +521,6 @@ PRESET_CONFIGS = {
         asi_start_epoch=2,
         asi_warmup_epochs=8,
         factual_weight=0.5,
-        report_corruption_prob=0.2,
-        report_corruption_max_changes=2,
         early_stopping_patience=12,
         backbone_lr_ratio=0.03,
         dcf_beta_init=0.2,
@@ -1771,7 +1765,7 @@ def evaluate_model(model, dataloader, device, config: TrainerConfig):
     with torch.no_grad():
         for batch_data in dataloader:
             if uses_tcr:
-                imgs, text_inputs, mask, labels, json_list = batch_data
+                imgs, text_inputs, mask, labels, graphs = batch_data
             else:
                 imgs, text_inputs, mask, labels = batch_data
 
@@ -1783,14 +1777,14 @@ def evaluate_model(model, dataloader, device, config: TrainerConfig):
             if is_clear_mammo:
                 if config.extra.get("asi_loss_family", "edl") == "dcf_ce":
                     logits_factual, _, logits_do, _, _ = model(
-                        imgs, text_inputs, mask, json_list,
+                        imgs, text_inputs, mask, graphs,
                         asi_mode=True, return_asi_logits=True,
                     )
                     probs_factual = torch.softmax(logits_factual, dim=1)
                     probs = torch.softmax(logits_do, dim=1)
                 else:
                     alpha_factual, _, alpha_do, _, _ = model(
-                        imgs, text_inputs, mask, json_list, asi_mode=True
+                        imgs, text_inputs, mask, graphs, asi_mode=True
                     )
                     probs_factual = alpha_factual / torch.sum(
                         alpha_factual, dim=1, keepdim=True
@@ -1799,23 +1793,23 @@ def evaluate_model(model, dataloader, device, config: TrainerConfig):
                 all_probs_factual.extend(probs_factual[:, 1].cpu().numpy())
                 all_probs.extend(probs[:, 1].cpu().numpy())
             elif is_dcf_tcr:
-                logits, _, _, _ = model(imgs, text_inputs, mask, json_list)
+                logits, _, _, _ = model(imgs, text_inputs, mask, graphs)
                 probs = torch.softmax(logits, dim=1)
                 all_probs.extend(probs[:, 1].cpu().numpy())
             elif is_rcml_tcr_asi:
-                alpha_factual, _, alpha_do, _ = model(imgs, text_inputs, mask, json_list, asi_mode=True)
+                alpha_factual, _, alpha_do, _ = model(imgs, text_inputs, mask, graphs, asi_mode=True)
                 probs = alpha_do / torch.sum(alpha_do, dim=1, keepdim=True)
                 all_probs.extend(probs[:, 1].cpu().numpy())
             elif is_rca_tcr_asi:
-                alpha_factual, _, alpha_do, _ = model(imgs, text_inputs, mask, json_list, asi_mode=True)
+                alpha_factual, _, alpha_do, _ = model(imgs, text_inputs, mask, graphs, asi_mode=True)
                 probs = alpha_do / torch.sum(alpha_do, dim=1, keepdim=True)
                 all_probs.extend(probs[:, 1].cpu().numpy())
             elif is_rca_tcr:
-                alpha_joint, _, _, _ = model(imgs, text_inputs, mask, json_list)
+                alpha_joint, _, _, _ = model(imgs, text_inputs, mask, graphs)
                 probs = alpha_joint / torch.sum(alpha_joint, dim=1, keepdim=True)
                 all_probs.extend(probs[:, 1].cpu().numpy())
             elif uses_tcr:
-                alpha_joint, _, _, _ = model(imgs, text_inputs, mask, json_list)
+                alpha_joint, _, _, _ = model(imgs, text_inputs, mask, graphs)
                 probs = alpha_joint / torch.sum(alpha_joint, dim=1, keepdim=True)
                 all_probs.extend(probs[:, 1].cpu().numpy())
             elif is_dcf_asi:
@@ -1904,15 +1898,26 @@ def kfold_train(config: TrainerConfig, n_folds: int = 5):
         raise ValueError("Use a separate fold-specific warm start with each explicit CSV")
     paths = write_folds(
         config.csv_path, config.save_dir, n_folds,
-        config.extra.get("split_seed", config.seed),
         config.extra.get("validation_ratio", 0.15),
     )
+    test_aucs = []
     for path in paths:
         fold = copy.deepcopy(config)
         fold.csv_path = str(path)
         fold.save_dir = str(path.parent)
         fold.extra.update(split_mode="csv", train_test_only=False)
         train_with_config(fold)
+        if fold.extra.get("smoke_batches") or not fold.extra.get("evaluate_test", True):
+            continue
+        with (path.parent / "final_metrics.json").open(encoding="utf-8") as handle:
+            test_aucs.append(float(json.load(handle)["test_auc"]))
+    if len(test_aucs) == n_folds:
+        if not np.isfinite(test_aucs).all():
+            raise ValueError("Every test fold must have a finite AUROC")
+        mean_auc = float(np.mean(test_aucs))
+        with (paths[0].parent.parent / "cv_summary.json").open("w", encoding="utf-8") as handle:
+            json.dump({"fold_aurocs": test_aucs, "mean_auroc": mean_auc}, handle, indent=2)
+        print(f">>> Mean held-out AUROC across {n_folds} folds: {mean_auc:.4f}")
 
 
 def tcr_collate_fn(batch):
@@ -1920,12 +1925,11 @@ def tcr_collate_fn(batch):
     text_inputs = default_collate([item[1] for item in batch])
     mask = default_collate([item[2] for item in batch])
     labels = default_collate([item[3] for item in batch])
-    json_list = [item[4] for item in batch]
-    return imgs, text_inputs, mask, labels, json_list
+    graphs = [item[4] for item in batch]
+    return imgs, text_inputs, mask, labels, graphs
 
 
 def train_with_config(config: TrainerConfig):
-    set_seed(config.seed)
     os.makedirs(config.save_dir, exist_ok=True)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     uses_tcr = (config.model_name in ["rcml_tcr", "dcf_tcr", "rcml_tcr_asi",
@@ -1942,26 +1946,14 @@ def train_with_config(config: TrainerConfig):
 
     dataset_kwargs = dict(
         csv_path=config.csv_path,
-        tokenizer_name=("openai/clip-vit-base-patch32"
-                        if config.model_name not in ["baseline", "resnet18"] else None),
-        return_json=uses_tcr,
+        use_text=config.model_name not in ["baseline", "resnet18"],
+        return_graph=uses_tcr,
         load_images=config.model_name != "text_only",
     )
-    # Training corruption is sampled online, while validation must remain
-    # strictly clean.  Separate dataset instances prevent a shared Subset from
-    # silently perturbing validation reports as well.
-    train_dataset = INBreastPatientDataset(
-        **dataset_kwargs,
-        report_corruption_prob=config.extra.get("report_corruption_prob", 0.0),
-        report_corruption_max_changes=config.extra.get(
-            "report_corruption_max_changes", 2
-        ),
-    )
-    val_dataset = INBreastPatientDataset(**dataset_kwargs)
+    train_dataset = val_dataset = INBreastPatientDataset(**dataset_kwargs)
     train_size = int(config.train_ratio * len(val_dataset))
     val_size = len(val_dataset) - train_size
 
-    # Stratified split: label is at index 3 (regardless of return_json mode)
     from sklearn.model_selection import train_test_split
     # Read labels directly from CSV to avoid loading all images
     import pandas as _pd
@@ -1969,7 +1961,6 @@ def train_with_config(config: TrainerConfig):
     all_labels = _df["label"].tolist()
     split_mode = config.extra.get("split_mode", "random")
     train_test_only = bool(config.extra.get("train_test_only", False))
-    split_seed = int(config.extra.get("split_seed", config.seed))
     test_indices = []
     if train_test_only:
         test_size = len(val_dataset) - int(config.train_ratio * len(val_dataset))
@@ -1982,7 +1973,6 @@ def train_with_config(config: TrainerConfig):
             range(len(val_dataset)),
             test_size=test_size,
             stratify=all_labels,
-            random_state=split_seed,
         )
         val_indices = []
         train_size, val_size = len(train_indices), 0
@@ -2025,13 +2015,12 @@ def train_with_config(config: TrainerConfig):
                 train_pool_indices,
                 test_size=validation_ratio,
                 stratify=[all_labels[index] for index in train_pool_indices],
-                random_state=config.seed,
             )
         train_size, val_size = len(train_indices), len(val_indices)
     elif split_mode == "random":
         train_indices, val_indices = train_test_split(
             range(len(val_dataset)), test_size=val_size / len(val_dataset),
-            stratify=all_labels, random_state=config.seed
+            stratify=all_labels
         )
     else:
         raise ValueError(f"unknown split_mode: {split_mode}")
@@ -2045,8 +2034,6 @@ def train_with_config(config: TrainerConfig):
     split_manifest = {
         "csv": file_fingerprint(config.csv_path),
         "split_mode": split_mode,
-        "seed": int(config.seed),
-        "split_seed": split_seed,
         "train_test_only": train_test_only,
         "train_indices": [int(index) for index in train_indices],
         "val_indices": [int(index) for index in val_indices],
@@ -2068,9 +2055,7 @@ def train_with_config(config: TrainerConfig):
         ),
         "learning_rate": float(config.learning_rate),
         "weight_decay": float(config.weight_decay),
-        "seed": int(config.seed),
         "train_ratio": float(config.train_ratio),
-        "split_seed": split_seed,
         "train_test_only": train_test_only,
         "extra": config.extra,
         "gmic_weights": (
@@ -2133,12 +2118,10 @@ def train_with_config(config: TrainerConfig):
             positive_weight if label == 1 else negative_weight
             for label in train_labels
         ]
-        sampler_generator = torch.Generator().manual_seed(config.seed)
         train_sampler = torch.utils.data.WeightedRandomSampler(
             sample_weights,
             num_samples=len(train_indices),
             replacement=True,
-            generator=sampler_generator,
         )
 
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
@@ -2177,14 +2160,6 @@ def train_with_config(config: TrainerConfig):
             f"natural_positive={positive_count / len(train_indices):.3f}, "
             f"target_positive={positive_sampling_fraction:.3f} (training only)"
         )
-    if config.extra.get("report_corruption_prob", 0.0) > 0:
-        print(
-            ">>> Online report corruption: "
-            f"p={config.extra['report_corruption_prob']:.2f}, "
-            f"max_changes={config.extra.get('report_corruption_max_changes', 2)} "
-            "(training only; validation clean)"
-        )
-
     model, criterion = create_model(config, device)
 
     evaluation_checkpoint = config.extra.get("evaluation_checkpoint")
@@ -2557,7 +2532,7 @@ def train_with_config(config: TrainerConfig):
 
         for batch_idx, batch_data in enumerate(train_loader):
             if uses_tcr:
-                imgs, text_inputs, mask, labels, json_list = batch_data
+                imgs, text_inputs, mask, labels, graphs = batch_data
             else:
                 imgs, text_inputs, mask, labels = batch_data
 
@@ -2569,7 +2544,7 @@ def train_with_config(config: TrainerConfig):
             if is_clear_mammo:
                 if config.extra.get("asi_loss_family", "edl") == "dcf_ce":
                     logits_factual, saliency_map, logits_do, conflict_scores, kappa = model(
-                        imgs, text_inputs, mask, json_list,
+                        imgs, text_inputs, mask, graphs,
                         asi_mode=True, return_asi_logits=True,
                     )
                     loss, loss_info = criterion(
@@ -2578,7 +2553,7 @@ def train_with_config(config: TrainerConfig):
                     )
                 else:
                     alpha_factual, saliency_map, alpha_do, conflict_scores, kappa = model(
-                        imgs, text_inputs, mask, json_list, asi_mode=True
+                        imgs, text_inputs, mask, graphs, asi_mode=True
                     )
                     loss, loss_info = criterion(
                         alpha_factual, alpha_do, saliency_map, labels, epoch
@@ -2625,7 +2600,7 @@ def train_with_config(config: TrainerConfig):
                 )
                 clear_diagnostic_steps += 1
             elif is_dcf_tcr:
-                logits, kappa, saliency_map, conflict_scores = model(imgs, text_inputs, mask, json_list)
+                logits, kappa, saliency_map, conflict_scores = model(imgs, text_inputs, mask, graphs)
                 loss, loss_info = criterion(logits, kappa, saliency_map, labels)
                 tcr_aux_weight = float(
                     config.extra.get("tcr_aux_weight", 0.0)
@@ -2639,21 +2614,21 @@ def train_with_config(config: TrainerConfig):
                 for key in dcf_loss_components:
                     dcf_loss_components[key] += loss_info.get(f"loss_{key}", 0)
             elif is_rcml_tcr_asi:
-                alpha_factual, saliency_map, alpha_do, conflict_scores = model(imgs, text_inputs, mask, json_list, asi_mode=True)
+                alpha_factual, saliency_map, alpha_do, conflict_scores = model(imgs, text_inputs, mask, graphs, asi_mode=True)
                 loss, loss_info = criterion(alpha_factual, alpha_do, saliency_map, labels, epoch)
                 asi_loss_components["l_edl"] += loss_info.get("l_edl", 0)
                 asi_loss_components["l_asi"] += loss_info.get("l_asi", 0)
                 asi_loss_components["l_map_raw"] += loss_info.get("l_map", 0)
                 asi_loss_components["l_map_weighted"] += loss_info.get("l_map_weighted", 0)
             elif is_rca_tcr_asi:
-                alpha_factual, saliency_map, alpha_do, _ = model(imgs, text_inputs, mask, json_list, asi_mode=True)
+                alpha_factual, saliency_map, alpha_do, _ = model(imgs, text_inputs, mask, graphs, asi_mode=True)
                 loss, loss_info = criterion(alpha_factual, alpha_do, saliency_map, labels, epoch)
                 asi_loss_components["l_edl"] += loss_info.get("l_edl", 0)
                 asi_loss_components["l_asi"] += loss_info.get("l_asi", 0)
                 asi_loss_components["l_map_raw"] += loss_info.get("l_map", 0)
                 asi_loss_components["l_map_weighted"] += loss_info.get("l_map_weighted", 0)
             elif is_rca_tcr:
-                alpha_joint, alpha_list, saliency_map, _ = model(imgs, text_inputs, mask, json_list)
+                alpha_joint, alpha_list, saliency_map, _ = model(imgs, text_inputs, mask, graphs)
                 loss, _ = criterion(alpha_joint, alpha_list, saliency_map, labels, epoch)
             elif is_rca_asi:
                 alpha_factual, saliency_map, alpha_do = model(imgs, text_inputs, mask, asi_mode=True)
@@ -2663,7 +2638,7 @@ def train_with_config(config: TrainerConfig):
                 asi_loss_components["l_map_raw"] += loss_info.get("l_map", 0)
                 asi_loss_components["l_map_weighted"] += loss_info.get("l_map_weighted", 0)
             elif uses_tcr:
-                alpha_joint, alpha_list, saliency_map, conflict_scores = model(imgs, text_inputs, mask, json_list)
+                alpha_joint, alpha_list, saliency_map, conflict_scores = model(imgs, text_inputs, mask, graphs)
                 loss, _ = criterion(alpha_joint, alpha_list, saliency_map, labels, epoch)
             elif config.model_name in ["rcml", "rca"]:
                 alpha_joint, alpha_list, saliency_map = model(imgs, text_inputs, mask)
@@ -2970,7 +2945,7 @@ if __name__ == "__main__":
     parser.add_argument("--batch_size", type=int, default=None, help="Override batch size")
     parser.add_argument("--lr", type=float, default=None, help="Override learning rate")
     parser.add_argument("--vis_dim", type=int, default=None, help="Override visual dimension")
-    parser.add_argument("--kfold", type=int, default=0, help="Run K-Fold CV (e.g. --kfold 5)")
+    parser.add_argument("--kfold", type=int, default=0, help="Run patient-level cross-validation")
     parser.add_argument("--clip_path", type=str, default=None,
                         help="Local CLIP text model directory (offline)")
     parser.add_argument("--gmic_weights", type=str, default=None,
@@ -2985,7 +2960,6 @@ if __name__ == "__main__":
                         choices=["shared", "tcr", "asi", "all"],
                         default=None,
                         help="Select compatible components to load from a CLEAR checkpoint")
-    parser.add_argument("--seed", type=int, default=None, help="Random seed")
     parser.add_argument("--num_workers", type=int, default=None,
                         help="DataLoader worker processes")
     parser.add_argument("--train_ratio", type=float, default=None,
@@ -2997,10 +2971,6 @@ if __name__ == "__main__":
             "train for fixed epochs without validation or early stopping, and "
             "evaluate the test cohort once at the end"
         ),
-    )
-    parser.add_argument(
-        "--split_seed", type=int, default=None,
-        help="Independent random seed for a reproducible data split",
     )
     parser.add_argument("--gradient_accumulation_steps", type=int, default=None,
                         help="Override gradient accumulation steps")
@@ -3016,8 +2986,6 @@ if __name__ == "__main__":
     parser.add_argument("--asi_start_epoch", type=int, default=None)
     parser.add_argument("--asi_warmup_epochs", type=int, default=None)
     parser.add_argument("--factual_weight", type=float, default=None)
-    parser.add_argument("--report_corruption_prob", type=float, default=None)
-    parser.add_argument("--report_corruption_max_changes", type=int, default=None)
     parser.add_argument("--gat_dropout", type=float, default=None)
     parser.add_argument("--tcr_gate_init", type=float, default=None)
     parser.add_argument("--tcr_max_strength", type=float, default=None)
@@ -3110,8 +3078,6 @@ if __name__ == "__main__":
                 f"--evaluation_checkpoint does not exist: {evaluation_checkpoint}"
             )
         config.extra["evaluation_checkpoint"] = evaluation_checkpoint
-    if args.seed is not None:
-        config.seed = args.seed
     if args.num_workers is not None:
         if args.num_workers < 0:
             parser.error("--num_workers must be >= 0")
@@ -3137,8 +3103,6 @@ if __name__ == "__main__":
         "asi_start_epoch": args.asi_start_epoch,
         "asi_warmup_epochs": args.asi_warmup_epochs,
         "factual_weight": args.factual_weight,
-        "report_corruption_prob": args.report_corruption_prob,
-        "report_corruption_max_changes": args.report_corruption_max_changes,
         "gat_dropout": args.gat_dropout,
         "tcr_gate_init": args.tcr_gate_init,
         "tcr_max_strength": args.tcr_max_strength,
@@ -3158,7 +3122,6 @@ if __name__ == "__main__":
         "warmstart_lr_ratio": args.warmstart_lr_ratio,
         "warmstart_scope": args.warmstart_scope,
         "split_mode": args.split_mode,
-        "split_seed": args.split_seed,
         "validation_ratio": args.validation_ratio,
         "positive_sampling_fraction": args.positive_sampling_fraction,
         "focal_gamma": args.focal_gamma,
@@ -3170,10 +3133,6 @@ if __name__ == "__main__":
     for key, value in extra_overrides.items():
         if value is not None:
             config.extra[key] = value
-    if args.report_corruption_prob is not None and not 0.0 <= args.report_corruption_prob <= 1.0:
-        parser.error("--report_corruption_prob must be within [0, 1]")
-    if args.report_corruption_max_changes is not None and args.report_corruption_max_changes < 1:
-        parser.error("--report_corruption_max_changes must be >= 1")
     if args.asi_start_epoch is not None and args.asi_start_epoch < 0:
         parser.error("--asi_start_epoch must be >= 0")
     if args.asi_warmup_epochs is not None and args.asi_warmup_epochs < 0:
@@ -3245,6 +3204,7 @@ if __name__ == "__main__":
     if args.kfold < 0 or args.kfold == 1:
         parser.error("--kfold requires at least two folds or zero to disable")
     if args.kfold > 0:
+        config.extra.update(stratified=True, n_folds=args.kfold)
         if args.split_mode == "random":
             parser.error("--kfold creates explicit patient-level partitions")
         if args.epochs is None:

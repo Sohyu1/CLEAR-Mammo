@@ -99,7 +99,6 @@ class ASITests(unittest.TestCase):
         self.assertFalse(torch.allclose(intervened, scalar_average))
 
     def test_basis_receives_gradient_through_intervention(self):
-        torch.manual_seed(11)
         subspace = ASI(feature_dim=6, rank=2)
         text = torch.randn(3, 4, 6)
         visual = torch.randn(3, 6)
@@ -117,7 +116,6 @@ class ASITests(unittest.TestCase):
 @unittest.skipIf(torch is None, "PyTorch is not installed")
 class DCFTests(unittest.TestCase):
     def test_dcf_keeps_distinct_parallel_and_orthogonal_components(self):
-        torch.manual_seed(7)
         module = DCF(
             hidden_dim=8,
             num_heads=2,

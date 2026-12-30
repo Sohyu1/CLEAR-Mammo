@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import unittest
 
-import numpy as np
 
 try:
     import torch
@@ -10,24 +9,11 @@ except ModuleNotFoundError:
     torch = None
 
 if torch is not None:
-    from dataloader.dataloader import INBreastPatientDataset
     from src.function.losses import PairedEvidentialLoss
     from src.models.ASI import ASI
     from src.models.CLEAR_Mammo import CLEARMammo
 else:
     CLEARMammo = None
-
-
-def _report():
-    return {
-        "Report_Section_1_Background": {"breast_composition": "b_Scattered"},
-        "Report_Section_2_Main_Findings": [{
-            "finding_type": "Mass",
-            "localization": {"laterality": "Left", "quadrant": "UOQ"},
-            "mass_descriptors": {"shape": "Oval", "margin": "Circumscribed"},
-        }],
-        "Report_Section_4_Conclusion": {"final_birads_category": "2"},
-    }
 
 
 @unittest.skipIf(torch is None, "PyTorch is not installed")
@@ -93,23 +79,3 @@ class PairedObjectiveTests(unittest.TestCase):
         rho = torch.zeros(2, 1)
         intervened = model._intervene_text_tokens(tokens, visual, text, rho)
         torch.testing.assert_close(intervened, tokens, rtol=0.0, atol=0.0)
-
-
-@unittest.skipIf(torch is None, "PyTorch is not installed")
-class OnlineCorruptionTests(unittest.TestCase):
-    def test_training_corruption_is_patient_level(self):
-        dataset = object.__new__(INBreastPatientDataset)
-        dataset.report_corruption_prob = 1.0
-        dataset.report_corruption_max_changes = 2
-        dataset.text_override = {}
-        dataset.json_override = {}
-        dataset._load_json = lambda _: _report()
-        info = {"views": {"L_CC": {"json_path": "unused.json"}}}
-        torch.manual_seed(7)
-        corrupted = dataset._maybe_corrupt_training_report("case", info)
-        self.assertIsNotNone(corrupted)
-        self.assertNotEqual(corrupted, _report())
-
-
-if __name__ == "__main__":
-    unittest.main()

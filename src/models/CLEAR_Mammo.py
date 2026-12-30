@@ -3,14 +3,30 @@ import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from typing import List
-from transformers import CLIPTextModel, CLIPTokenizer
+from transformers import CLIPTextModel
 from src.models.Gmic import GMIC_MultiView_Wrapper
 from src.models.RCML import EvidenceCollector
 from src.models.ASI import ASI
 from src.models.TextProcess import PatientTextEncoder
-from src.models.TCR import GraphBuilder, TCR
+from src.models.TCR import TCR
 from src.utilities.offline_assets import resolve_clip_path
+
+
+def _batch_graphs(graphs, batch_size, views, device):
+    """Pad one precomputed graph per patient and align it with each view."""
+    if len(graphs) != batch_size:
+        raise ValueError("Expected one graph per patient")
+    width = max(len(nodes) for nodes, _ in graphs)
+    features = torch.zeros(batch_size, width, 512)
+    adjacency = torch.zeros(batch_size, width, width)
+    valid = torch.zeros(batch_size, width, dtype=torch.bool)
+    for i, (nodes, adj) in enumerate(graphs):
+        n = len(nodes)
+        features[i, :n] = nodes
+        adjacency[i, :n, :n] = adj
+        valid[i, :n] = True
+    return tuple(x.to(device).repeat_interleave(views, dim=0)
+                 for x in (features, adjacency, valid))
 
 
 # ==========================================================
@@ -320,8 +336,6 @@ class CLEARMammo(nn.Module):
         )
         self.visual_token_proj = nn.Linear(320, visual_dim)
 
-        self.tokenizer = CLIPTokenizer.from_pretrained(resolve_clip_path(), local_files_only=True)
-
         if gat_hidden_dim is None:
             gat_hidden_dim = max(32, text_dim // 4)
         self.tcr = TCR(
@@ -441,87 +455,6 @@ class CLEARMammo(nn.Module):
         nn.init.zeros_(self.asi_logit_head[-1].weight)
         nn.init.zeros_(self.asi_logit_head[-1].bias)
         self.asi_logit_head.requires_grad_(False)
-        # Frozen CLIP node embeddings repeat heavily across structured reports.
-        # This process-local cache removes redundant work without changing
-        # gradients because the CLIP backbone is frozen.
-        self._node_embedding_cache = {}
-        self._node_embedding_cache_max = 50000
-
-    def _encode_node_texts(self, node_texts: List[str]) -> torch.Tensor:
-        if len(node_texts) == 0:
-            return torch.empty(0, 512)
-        device = next(self.text_backbone.bert.parameters()).device
-        if not self.text_backbone.freeze_backbone:
-            # The report pathway may update the final CLIP layers. Recompute
-            # node embeddings so the graph never consumes stale cached values;
-            # gradients are intentionally confined to the report pathway to
-            # keep memory bounded.
-            tokens = self.tokenizer(
-                node_texts, padding='max_length', max_length=77,
-                truncation=True, return_tensors='pt'
-            )
-            with torch.no_grad():
-                return self.text_backbone.bert(
-                    input_ids=tokens['input_ids'].to(device),
-                    attention_mask=tokens['attention_mask'].to(device),
-                ).pooler_output.detach()
-        misses = list(dict.fromkeys(
-            text for text in node_texts if text not in self._node_embedding_cache
-        ))
-        if misses:
-            tokens = self.tokenizer(
-                misses, padding='max_length', max_length=77,
-                truncation=True, return_tensors='pt'
-            )
-            input_ids = tokens['input_ids'].to(device)
-            attention_mask = tokens['attention_mask'].to(device)
-            self.text_backbone.bert.eval()
-            with torch.no_grad():
-                output = self.text_backbone.bert(
-                    input_ids=input_ids, attention_mask=attention_mask
-                ).pooler_output.detach()
-            for text, embedding in zip(misses, output):
-                if len(self._node_embedding_cache) >= self._node_embedding_cache_max:
-                    self._node_embedding_cache.pop(next(iter(self._node_embedding_cache)))
-                self._node_embedding_cache[text] = embedding
-        return torch.stack([
-            self._node_embedding_cache[text].to(device) for text in node_texts
-        ])
-
-    def _build_graphs_from_json(self, json_list, device):
-        B_graph = len(json_list)
-        if B_graph == 0:
-            return (torch.empty(0, 1, 512, device=device),
-                    torch.empty(0, 1, 1, device=device),
-                    torch.zeros(0, 1, dtype=torch.bool, device=device),
-                    1)
-
-        builder = self.tcr.graph_builder
-        all_node_texts_flat, all_edges, all_num_nodes = [], [], []
-        for json_data in json_list:
-            if not json_data or not isinstance(json_data, dict):
-                json_data = {}
-            node_texts, edges, num_nodes = builder._parse_json_to_nodes(json_data)
-            if num_nodes == 0:
-                node_texts, edges, num_nodes = ["Empty"], [], 1
-            all_node_texts_flat.extend(node_texts)
-            all_edges.append(edges)
-            all_num_nodes.append(num_nodes)
-
-        node_embeddings_flat = self._encode_node_texts(all_node_texts_flat)
-        N_max = max(all_num_nodes)
-        node_embeddings = torch.zeros(B_graph, N_max, 512, device=device)
-        adj_mats = torch.zeros(B_graph, N_max, N_max, device=device)
-        node_mask = torch.zeros(B_graph, N_max, dtype=torch.bool, device=device)
-        offset = 0
-        for i in range(B_graph):
-            N = all_num_nodes[i]
-            node_embeddings[i, :N] = node_embeddings_flat[offset:offset + N].to(device)
-            adj = builder.build_adjacency(all_edges[i], N, device)
-            adj_mats[i, :N, :N] = adj
-            node_mask[i, :N] = True
-            offset += N
-        return node_embeddings, adj_mats, node_mask, N_max
 
     def _build_visual_tokens(self, h_g_maps, imgs_shape, view_mask):
         B, V = imgs_shape[0], imgs_shape[1]
@@ -559,15 +492,9 @@ class CLEARMammo(nn.Module):
         )
         return text_tokens + (reconstructed_do - reconstructed_base)
 
-    def _build_graph_feature(self, h_g_maps, json_list, imgs_shape, device):
+    def _build_graph_feature(self, h_g_maps, graphs, imgs_shape, device):
         B, V = imgs_shape[0], imgs_shape[1]
-        flat_json_list = []
-        for b in range(B):
-            for v in range(V):
-                flat_json_list.append(json_list[b][v])
-
-        node_embeddings, adj_mats, node_mask, N_max = \
-            self._build_graphs_from_json(flat_json_list, device)
+        node_embeddings, adj_mats, node_mask = _batch_graphs(graphs, B, V, device)
 
         _, _, H_g, W_g = h_g_maps.shape
         visual_patches = h_g_maps.view(B * V, 320, H_g * W_g).transpose(1, 2)
@@ -597,7 +524,7 @@ class CLEARMammo(nn.Module):
             self.last_rectification_weight = rectification_weight[node_mask].mean().detach()
         return pooled, conflict_scores
 
-    def forward(self, imgs, text_inputs, view_mask, json_list,
+    def forward(self, imgs, text_inputs, view_mask, graphs,
                 asi_mode=False, return_asi_logits=False):
         """Use asi_mode=True for CLEAR-Mammo and False for the DCF + TCR ablation."""
         B, V = imgs.shape[0], imgs.shape[1]
@@ -618,7 +545,7 @@ class CLEARMammo(nn.Module):
         )
 
         graph_pooled, conflict_scores = self._build_graph_feature(
-            h_g_maps, json_list, (B, V), device
+            h_g_maps, graphs, (B, V), device
         )
 
         view_valid = (~view_mask).unsqueeze(-1).float()
@@ -785,16 +712,7 @@ class CLEARMammo(nn.Module):
 # 3. 图谱增强整合模型 (GMIC + TCR + CLIP + RCML)
 # ============================================================================
 class EvidenceModelWithTCR(nn.Module):
-    """
-    将 JSON 报告转化为医学拓扑图谱，经 TCR 纠偏后，
-    以残差纠正方式增强 CLIP 文本编码，再输入 RCML 融合。
-
-    核心设计变更 (v2.0):
-        text_feat = CLIP(完整报告)        ← 保留原始语义
-        graph_residual = TCR(JSON拓扑, h_g视觉Patches)
-        enhanced_text = text_feat + γ * graph_residual  ← 残差纠正
-        → RCML: fusion([visual_feat, enhanced_text])
-    """
+    """Apply TCR to the supplied graph before RCML or RCA fusion."""
 
     def __init__(self, gmic_wrapper, rcml_module,
                  text_dim=256, visual_dim=640, freeze_clip=True,
@@ -808,8 +726,6 @@ class EvidenceModelWithTCR(nn.Module):
             freeze=freeze_clip,
             projection_dim=text_dim
         )
-
-        self.tokenizer = CLIPTokenizer.from_pretrained(resolve_clip_path(), local_files_only=True)
 
         if gat_hidden_dim is None:
             gat_hidden_dim = max(32, text_dim // 4)
@@ -844,7 +760,6 @@ class EvidenceModelWithTCR(nn.Module):
 
         # ============================================================
         # 因果干预模块 (Counterfactual Intervention) — 双重去幻觉
-        # 第一道防线: TCR (图谱纠偏): 用JSON知识图谱修正文本
         # 第二道防线: Orthogonal Projection (正交投影): 剔除视觉-文本冲突分量
         # ============================================================
         self.asi_shared_dim = min(128, visual_dim // 2, text_dim // 2)
@@ -876,66 +791,9 @@ class EvidenceModelWithTCR(nn.Module):
             nn.Sigmoid()
         )
 
-    def _encode_node_texts(self, node_texts: List[str]) -> torch.Tensor:
-        if len(node_texts) == 0:
-            return torch.empty(0, 512)
-        device = next(self.text_backbone.bert.parameters()).device
-        tokens = self.tokenizer(
-            node_texts, padding='max_length', max_length=77,
-            truncation=True, return_tensors='pt'
-        )
-        input_ids = tokens['input_ids'].to(device)
-        attention_mask = tokens['attention_mask'].to(device)
-        with torch.no_grad():
-            output = self.text_backbone.bert(
-                input_ids=input_ids, attention_mask=attention_mask
-            )
-        return output.pooler_output
-
-    def _build_graphs_from_json(self, json_list, device):
-        B_graph = len(json_list)
-        if B_graph == 0:
-            return (torch.empty(0, 1, 512, device=device),
-                    torch.empty(0, 1, 1, device=device),
-                    torch.zeros(0, 1, dtype=torch.bool, device=device),
-                    1)
-
-        builder = self.tcr.graph_builder
-        all_node_texts_flat, all_edges, all_num_nodes = [], [], []
-        for json_data in json_list:
-            if not json_data or not isinstance(json_data, dict):
-                json_data = {}
-            node_texts, edges, num_nodes = builder._parse_json_to_nodes(json_data)
-            if num_nodes == 0:
-                node_texts, edges, num_nodes = ["Empty"], [], 1
-            all_node_texts_flat.extend(node_texts)
-            all_edges.append(edges)
-            all_num_nodes.append(num_nodes)
-
-        node_embeddings_flat = self._encode_node_texts(all_node_texts_flat)
-        N_max = max(all_num_nodes)
-        node_embeddings = torch.zeros(B_graph, N_max, 512, device=device)
-        adj_mats = torch.zeros(B_graph, N_max, N_max, device=device)
-        node_mask = torch.zeros(B_graph, N_max, dtype=torch.bool, device=device)
-        offset = 0
-        for i in range(B_graph):
-            N = all_num_nodes[i]
-            node_embeddings[i, :N] = node_embeddings_flat[offset:offset + N].to(device)
-            adj = builder.build_adjacency(all_edges[i], N, device)
-            adj_mats[i, :N, :N] = adj
-            node_mask[i, :N] = True
-            offset += N
-        return node_embeddings, adj_mats, node_mask, N_max
-
-    def _build_graph_feature(self, h_g_maps, json_list, imgs_shape, device):
+    def _build_graph_feature(self, h_g_maps, graphs, imgs_shape, device):
         B, V = imgs_shape[0], imgs_shape[1]
-        flat_json_list = []
-        for b in range(B):
-            for v in range(V):
-                flat_json_list.append(json_list[b][v])
-
-        node_embeddings, adj_mats, node_mask, N_max = \
-            self._build_graphs_from_json(flat_json_list, device)
+        node_embeddings, adj_mats, node_mask = _batch_graphs(graphs, B, V, device)
 
         _, _, H_g, W_g = h_g_maps.shape
         visual_patches = h_g_maps.view(B * V, 320, H_g * W_g).transpose(1, 2)
@@ -955,7 +813,7 @@ class EvidenceModelWithTCR(nn.Module):
         self.last_tcr_pool_weights = pool_weights.squeeze(-1)
         return pooled, conflict_scores
 
-    def forward(self, imgs, text_inputs, view_mask, json_list, asi_mode=False):
+    def forward(self, imgs, text_inputs, view_mask, graphs, asi_mode=False):
         B, V = imgs.shape[0], imgs.shape[1]
         device = imgs.device
 
@@ -971,7 +829,7 @@ class EvidenceModelWithTCR(nn.Module):
         ).to(device)
 
         graph_pooled, conflict_scores = self._build_graph_feature(
-            h_g_maps, json_list, (B, V), device
+            h_g_maps, graphs, (B, V), device
         )
 
         view_valid = (~view_mask).unsqueeze(-1).float()
@@ -1076,5 +934,3 @@ class EvidenceModelWithTCR(nn.Module):
             msg = self.visual_backbone.load_state_dict(new_state_dict, strict=False)
             print(f">>> Success! Loaded {len(new_state_dict)} keys.")
             print(f">>> Missing keys: {len(msg.missing_keys)} (Should be small, mostly heads)")
-
-

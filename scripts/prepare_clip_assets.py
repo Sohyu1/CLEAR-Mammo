@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """Download once and export the CLIP text branch as portable local assets.
 
-Run this script on a machine that can access Hugging Face. The output contains
-only the CLIP text model and tokenizer used by CLEAR-Mammo, rather than the
-unused vision branch of the full CLIP checkpoint.
+Run this script on a connected machine to export the CLIP text encoder.
 """
 
 from __future__ import annotations
@@ -47,7 +45,7 @@ def main() -> int:
 
     try:
         import transformers
-        from transformers import CLIPTextModel, CLIPTokenizer
+        from transformers import CLIPTextModel
     except ImportError as exc:
         raise SystemExit(
             "transformers is required. Install requirements.txt first."
@@ -59,13 +57,7 @@ def main() -> int:
         cache_dir=str(args.cache_dir) if args.cache_dir else None,
         use_safetensors=True,
     )
-    tokenizer = CLIPTokenizer.from_pretrained(
-        args.source,
-        cache_dir=str(args.cache_dir) if args.cache_dir else None,
-    )
-
     model.save_pretrained(output, safe_serialization=True)
-    tokenizer.save_pretrained(output)
 
     files = {}
     for path in sorted(output.iterdir()):
@@ -73,7 +65,7 @@ def main() -> int:
             files[path.name] = {"bytes": path.stat().st_size, "sha256": sha256(path)}
     manifest = {
         "source": args.source,
-        "asset_type": "CLIPTextModel + CLIPTokenizer",
+        "asset_type": "CLIPTextModel",
         "transformers_version": transformers.__version__,
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "files": files,

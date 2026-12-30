@@ -8,7 +8,6 @@ paired-comparison analyses reproducible from saved prediction CSV files.
 from __future__ import annotations
 
 import math
-from typing import Callable
 
 import numpy as np
 from sklearn.metrics import (
@@ -287,45 +286,6 @@ def binary_classification_metrics(y_true, y_prob, uncertainty=None, n_bins: int 
         "AURC": aurc,
         "overconfident_error_rate": overconfident_error_rate,
     }
-
-
-def stratified_bootstrap_ci(
-    y_true,
-    values,
-    metric: Callable[[np.ndarray, np.ndarray], float],
-    n_bootstrap: int = 2000,
-    confidence: float = 0.95,
-    seed: int = 2026,
-):
-    """Percentile CI with class-stratified resampling."""
-    labels = np.asarray(y_true, dtype=np.int64)
-    values = np.asarray(values)
-    if len(labels) != len(values):
-        raise ValueError("y_true and values must have the same length")
-    if n_bootstrap < 1:
-        return float("nan"), float("nan")
-    if not 0.0 < confidence < 1.0:
-        raise ValueError("confidence must be between zero and one")
-    class_indices = [np.flatnonzero(labels == label) for label in (0, 1)]
-    if any(len(indices) == 0 for indices in class_indices):
-        return float("nan"), float("nan")
-    rng = np.random.default_rng(seed)
-    estimates = []
-    for _ in range(n_bootstrap):
-        sampled = np.concatenate([
-            rng.choice(indices, size=len(indices), replace=True)
-            for indices in class_indices
-        ])
-        try:
-            estimate = float(metric(labels[sampled], values[sampled]))
-        except (ValueError, ZeroDivisionError):
-            continue
-        if np.isfinite(estimate):
-            estimates.append(estimate)
-    if not estimates:
-        return float("nan"), float("nan")
-    alpha = (1.0 - confidence) / 2.0
-    return tuple(float(value) for value in np.quantile(estimates, [alpha, 1.0 - alpha]))
 
 
 def paired_delong_test(y_true, probabilities_a, probabilities_b) -> dict:
